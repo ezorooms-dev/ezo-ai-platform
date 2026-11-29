@@ -10,14 +10,15 @@ export const dynamic = "force-dynamic";
 export default async function HotelQrDeskPage({
   params,
 }: {
-  params: { slug: string };
+  params: Promise<{ slug: string }>;
 }) {
+  const { slug } = await params;
   const supabase = getSupabaseAdmin();
 
   const { data: hotel, error } = await supabase
     .from("hotels")
     .select("*")
-    .eq("slug", params.slug)
+    .eq("slug", slug)
     .eq("is_active", true)
     .single();
 

@@ -17,6 +17,8 @@ import {
   CheckCircle2,
   Clock,
   Flame,
+  Navigation,
+  Image as ImageIcon,
 } from "lucide-react";
 import { EZO_PLANS } from "@/lib/pricing";
 import { formatINR } from "@/lib/supabase";
@@ -53,13 +55,15 @@ export default function OnboardHotelPage() {
   const router = useRouter();
   const [step, setStep] = useState<1 | 2 | 3 | 4>(1);
 
-  // Step 1: GMB or Manual Property Details
   const [gmbUrl, setGmbUrl] = useState("");
+  const [navUrl, setNavUrl] = useState("");
   const [importingGmb, setImportingGmb] = useState(false);
   const [gmbMessage, setGmbMessage] = useState<string | null>(null);
   const [googleRating, setGoogleRating] = useState<string>("");
   const [googleReviewCount, setGoogleReviewCount] = useState<string>("0");
   const [showGoogleRating, setShowGoogleRating] = useState(true);
+  const [importedPhotos, setImportedPhotos] = useState<string[]>([]);
+  const [coverImageUrl, setCoverImageUrl] = useState<string>("");
 
   const [name, setName] = useState("");
   const [slug, setSlug] = useState("");
@@ -68,21 +72,20 @@ export default function OnboardHotelPage() {
   const [address, setAddress] = useState("");
   const [aiPhone, setAiPhone] = useState("");
 
-  // Step 2: Rooms & 3/6/12/24hr Pricing
   const [hourlyEnabled, setHourlyEnabled] = useState(true);
   const [dealsEnabled, setDealsEnabled] = useState(true);
-  const [strictness, setStrictness] = useState<"firm" | "balanced" | "flexible">("balanced");
+  const [strictness] = useState<"firm" | "balanced" | "flexible">("balanced");
   const [roomTypes, setRoomTypes] = useState<RoomTypeDraft[]>([emptyRoomType()]);
 
-  // Step 3: Bank Payout Account
   const [holderName, setHolderName] = useState("");
   const [accountNumber, setAccountNumber] = useState("");
   const [ifscCode, setIfscCode] = useState("");
   const [bankName, setBankName] = useState("");
   const [upiId, setUpiId] = useState("");
 
-  // Step 4: Subscription Plan
-  const [selectedPlan, setSelectedPlan] = useState<"pilot" | "desk" | "growth" | "autopilot">("pilot");
+  const [selectedPlan, setSelectedPlan] = useState<
+    "pilot" | "desk" | "growth" | "autopilot"
+  >("pilot");
 
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -118,11 +121,21 @@ export default function OnboardHotelPage() {
         if (data.city) setCity(data.city);
         if (data.address) setAddress(data.address);
         if (data.google_rating) setGoogleRating(String(data.google_rating));
-        if (data.google_review_count) setGoogleReviewCount(String(data.google_review_count));
-        if (data.phone && !aiPhone) setAiPhone(data.phone);
+        if (data.google_review_count)
+          setGoogleReviewCount(String(data.google_review_count));
+        if (data.phone) setAiPhone(data.phone);
+        if (data.google_maps_url || data.gmb_url) {
+          setNavUrl(data.google_maps_url || data.gmb_url);
+        }
+        if (Array.isArray(data.photos) && data.photos.length > 0) {
+          setImportedPhotos(data.photos);
+          setCoverImageUrl(data.cover_image_url || data.photos[0]);
+        }
         setGmbMessage(
           data.note ||
-            `Imported "${data.name}" (${data.google_rating ?? "—"}★) from Google.`
+            `Imported "${data.name}" (${data.google_rating ?? "—"}★) with ${
+              data.photos?.length || 0
+            } photo(s), phone & Maps navigation link.`
         );
       }
     } catch {
@@ -132,7 +145,11 @@ export default function OnboardHotelPage() {
     }
   }
 
-  function updateRoomType(index: number, field: keyof RoomTypeDraft, value: string) {
+  function updateRoomType(
+    index: number,
+    field: keyof RoomTypeDraft,
+    value: string
+  ) {
     setRoomTypes((prev) =>
       prev.map((item, idx) => (idx === index ? { ...item, [field]: value } : item))
     );
@@ -169,10 +186,11 @@ export default function OnboardHotelPage() {
         address,
         ai_phone_number: aiPhone || null,
         negotiation_strictness: strictness,
-        gmb_url: gmbUrl || null,
+        gmb_url: navUrl || gmbUrl || null,
         google_rating: googleRating ? Number(googleRating) : null,
         google_review_count: Number(googleReviewCount || 0),
         show_google_rating: showGoogleRating,
+        cover_image_url: coverImageUrl || null,
         hourly_stays_enabled: hourlyEnabled,
         last_minute_deals_enabled: dealsEnabled,
         subscription_plan: selectedPlan,
@@ -192,9 +210,14 @@ export default function OnboardHotelPage() {
           rack_rate: Number(rt.rack_rate),
           target_rate: Number(rt.target_rate),
           floor_rate: Number(rt.floor_rate),
-          hourly_3hr_rate: hourlyEnabled && rt.hourly_3hr_rate ? Number(rt.hourly_3hr_rate) : null,
-          hourly_6hr_rate: hourlyEnabled && rt.hourly_6hr_rate ? Number(rt.hourly_6hr_rate) : null,
-          hourly_12hr_rate: hourlyEnabled && rt.hourly_12hr_rate ? Number(rt.hourly_12hr_rate) : null,
+          hourly_3hr_rate:
+            hourlyEnabled && rt.hourly_3hr_rate ? Number(rt.hourly_3hr_rate) : null,
+          hourly_6hr_rate:
+            hourlyEnabled && rt.hourly_6hr_rate ? Number(rt.hourly_6hr_rate) : null,
+          hourly_12hr_rate:
+            hourlyEnabled && rt.hourly_12hr_rate
+              ? Number(rt.hourly_12hr_rate)
+              : null,
           max_guests: Number(rt.max_guests || 2),
           floor_label: rt.floor_label || "3rd Floor",
           room_numbers: rt.room_numbers_csv
@@ -224,7 +247,8 @@ export default function OnboardHotelPage() {
     }
   }
 
-  const activePlan = EZO_PLANS.find((p) => p.id === selectedPlan) || EZO_PLANS[0];
+  const activePlan =
+    EZO_PLANS.find((p) => p.id === selectedPlan) || EZO_PLANS[0];
 
   return (
     <div className="min-h-screen bg-[#FAF7F0] text-[#111111] pb-20">
@@ -245,7 +269,6 @@ export default function OnboardHotelPage() {
       </header>
 
       <main className="max-w-3xl mx-auto px-4 pt-8 space-y-6">
-        {/* Progress Stepper */}
         <div className="grid grid-cols-4 gap-2">
           {[
             { num: 1 as const, label: "1. Property" },
@@ -270,7 +293,7 @@ export default function OnboardHotelPage() {
           ))}
         </div>
 
-        {/* STEP 1: GMB Link Import or Manual Entry */}
+        {/* STEP 1: GMB Link Import or Manual */}
         {step === 1 && (
           <section className="rounded-4xl bg-white border border-[#E8E0D0] p-6 sm:p-8 space-y-6 shadow-crew-card">
             <div className="space-y-1">
@@ -282,8 +305,8 @@ export default function OnboardHotelPage() {
                 Import Your Hotel Details
               </h1>
               <p className="text-xs text-[#5E5A52]">
-                Paste your Google Maps / Google My Business link to auto-fill
-                name, address, and ratings—or enter details manually below.
+                Paste your Google Maps / GMB link to auto-fill photos, exact
+                address, contact number, Google rating, and navigation link.
               </p>
             </div>
 
@@ -298,7 +321,7 @@ export default function OnboardHotelPage() {
                     type="url"
                     value={gmbUrl}
                     onChange={(e) => setGmbUrl(e.target.value)}
-                    placeholder="https://maps.google.com/maps/place/Hotel+Blu+Warangal..."
+                    placeholder="https://maps.app.goo.gl/..."
                     className="w-full rounded-2xl bg-white border border-[#E8E0D0] pl-10 pr-4 py-3 text-sm text-[#111111] focus:outline-none focus:border-[#FFC107]"
                   />
                 </div>
@@ -317,9 +340,54 @@ export default function OnboardHotelPage() {
                 </button>
               </div>
               {gmbMessage && (
-                <p className="text-xs font-semibold text-[#8A5F00]">{gmbMessage}</p>
+                <p className="text-xs font-semibold text-[#8A5F00]">
+                  {gmbMessage}
+                </p>
+              )}
+
+              {navUrl && (
+                <a
+                  href={navUrl}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="inline-flex items-center gap-1.5 text-xs font-extrabold text-[#111111] bg-white border border-[#E8E0D0] px-3 py-1.5 rounded-full hover:border-[#FFC107]"
+                >
+                  <Navigation className="w-3.5 h-3.5 text-[#D99B00]" />
+                  Verified Google Maps Navigation Link Attached
+                </a>
               )}
             </div>
+
+            {/* Imported Hotel Photos Strip */}
+            {importedPhotos.length > 0 && (
+              <div className="space-y-2">
+                <p className="text-[11px] font-extrabold uppercase tracking-wider text-[#5E5A52] flex items-center gap-1.5">
+                  <ImageIcon className="w-3.5 h-3.5 text-[#D99B00]" />
+                  Imported Hotel Photos (Tap to set cover photo)
+                </p>
+                <div className="grid grid-cols-3 sm:grid-cols-5 gap-2.5">
+                  {importedPhotos.map((src, i) => (
+                    <button
+                      key={i}
+                      type="button"
+                      onClick={() => setCoverImageUrl(src)}
+                      className={`relative aspect-square rounded-2xl overflow-hidden border-2 transition ${
+                        coverImageUrl === src
+                          ? "border-[#FFC107] ring-2 ring-[#FFC107]/40"
+                          : "border-[#E8E0D0]"
+                      }`}
+                    >
+                      {/* eslint-disable-next-line @next/next/no-img-element */}
+                      <img
+                        src={src}
+                        alt={`Hotel photo ${i + 1}`}
+                        className="w-full h-full object-cover"
+                      />
+                    </button>
+                  ))}
+                </div>
+              </div>
+            )}
 
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
               <div>
@@ -331,7 +399,7 @@ export default function OnboardHotelPage() {
                   required
                   value={name}
                   onChange={(e) => handleNameChange(e.target.value)}
-                  placeholder="Hotel Blu"
+                  placeholder="Hotel Moonlight Grand"
                   className="w-full rounded-2xl bg-[#FAF7F0] border border-[#E8E0D0] px-4 py-3 text-sm text-[#111111] focus:outline-none focus:border-[#FFC107]"
                 />
               </div>
@@ -352,7 +420,7 @@ export default function OnboardHotelPage() {
                       setSlugEdited(true);
                       setSlug(e.target.value);
                     }}
-                    placeholder="hotel-blu"
+                    placeholder="hotel-moonlight-grand"
                     className="w-full bg-transparent px-3 py-3 text-sm text-[#111111] focus:outline-none"
                   />
                 </div>
@@ -367,20 +435,20 @@ export default function OnboardHotelPage() {
                   required
                   value={city}
                   onChange={(e) => setCity(e.target.value)}
-                  placeholder="Warangal"
+                  placeholder="Hanamkonda"
                   className="w-full rounded-2xl bg-[#FAF7F0] border border-[#E8E0D0] px-4 py-3 text-sm text-[#111111] focus:outline-none focus:border-[#FFC107]"
                 />
               </div>
 
               <div>
                 <label className="block text-[11px] font-bold uppercase text-[#5E5A52] mb-1">
-                  AI Receptionist +91 Phone
+                  Hotel Contact / AI Desk Number
                 </label>
                 <input
                   type="tel"
                   value={aiPhone}
                   onChange={(e) => setAiPhone(e.target.value)}
-                  placeholder="+918045678900"
+                  placeholder="+91 98480 00000"
                   className="w-full rounded-2xl bg-[#FAF7F0] border border-[#E8E0D0] px-4 py-3 text-sm text-[#111111] focus:outline-none focus:border-[#FFC107]"
                 />
               </div>
@@ -395,12 +463,11 @@ export default function OnboardHotelPage() {
                 required
                 value={address}
                 onChange={(e) => setAddress(e.target.value)}
-                placeholder="Hunter Road, Hanamkonda, Warangal, Telangana 506001"
+                placeholder="3rd floor, besides forest office, Subedari, Hanamkonda, Telangana 506001"
                 className="w-full rounded-2xl bg-[#FAF7F0] border border-[#E8E0D0] px-4 py-3 text-sm text-[#111111] focus:outline-none focus:border-[#FFC107]"
               />
             </div>
 
-            {/* Google Rating + Hide Toggle */}
             <div className="rounded-2xl bg-[#FAF7F0] border border-[#E8E0D0] p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
               <div className="flex items-center gap-3">
                 <Star className="w-5 h-5 fill-[#FFC107] text-[#FFC107] shrink-0" />
@@ -421,7 +488,7 @@ export default function OnboardHotelPage() {
                   max="5"
                   value={googleRating}
                   onChange={(e) => setGoogleRating(e.target.value)}
-                  placeholder="4.6"
+                  placeholder="4.5"
                   className="w-20 rounded-xl bg-white border border-[#E8E0D0] px-3 py-2 text-xs font-bold text-[#111111]"
                 />
                 <button
@@ -452,7 +519,7 @@ export default function OnboardHotelPage() {
           </section>
         )}
 
-        {/* STEP 2: Rooms, Numbers & 3/6/12/24hr Pricing */}
+        {/* STEP 2 */}
         {step === 2 && (
           <section className="space-y-4">
             <div className="rounded-4xl bg-white border border-[#E8E0D0] p-6 space-y-4 shadow-crew-card">
@@ -675,7 +742,7 @@ export default function OnboardHotelPage() {
           </section>
         )}
 
-        {/* STEP 3: Bank Account for Direct Payouts */}
+        {/* STEP 3 */}
         {step === 3 && (
           <section className="rounded-4xl bg-white border border-[#E8E0D0] p-6 sm:p-8 space-y-5 shadow-crew-card">
             <div className="flex items-center gap-3">
@@ -700,7 +767,7 @@ export default function OnboardHotelPage() {
                   type="text"
                   value={holderName}
                   onChange={(e) => setHolderName(e.target.value)}
-                  placeholder="Hotel Blu Hospitality Pvt Ltd"
+                  placeholder="Hotel Moonlight Grand"
                   className="w-full rounded-2xl bg-[#FAF7F0] border border-[#E8E0D0] px-4 py-3 text-sm"
                 />
               </div>
@@ -750,7 +817,7 @@ export default function OnboardHotelPage() {
                 type="text"
                 value={upiId}
                 onChange={(e) => setUpiId(e.target.value)}
-                placeholder="hotelblu@hdfcbank"
+                placeholder="hotel@hdfcbank"
                 className="w-full rounded-2xl bg-[#FAF7F0] border border-[#E8E0D0] px-4 py-3 text-sm"
               />
             </div>
@@ -775,7 +842,7 @@ export default function OnboardHotelPage() {
           </section>
         )}
 
-        {/* STEP 4: Subscription Plan Selection */}
+        {/* STEP 4 */}
         {step === 4 && (
           <section className="space-y-5">
             <div className="space-y-1">

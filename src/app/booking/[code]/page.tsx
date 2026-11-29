@@ -20,10 +20,11 @@ export const dynamic = "force-dynamic";
 export default async function BookingPassPage({
   params,
 }: {
-  params: { code: string };
+  params: Promise<{ code: string }>;
 }) {
+  const { code } = await params;
   const supabase = getSupabaseAdmin();
-  const decodedCode = decodeURIComponent(params.code).toUpperCase();
+  const decodedCode = decodeURIComponent(code).toUpperCase();
 
   const { data: booking, error } = await supabase
     .from("bookings")
@@ -44,7 +45,8 @@ export default async function BookingPassPage({
   const mapsQuery = encodeURIComponent(
     `${hotel?.name || ""}, ${hotel?.address || ""}, ${hotel?.city || ""}`
   );
-  const mapsUrl = `https://www.google.com/maps/search/?api=1&query=${mapsQuery}`;
+  const mapsUrl =
+    hotel?.gmb_url || `https://www.google.com/maps/search/?api=1&query=${mapsQuery}`;
 
   return (
     <div className="min-h-screen bg-[#FAF7F0] text-[#111111] pb-16">

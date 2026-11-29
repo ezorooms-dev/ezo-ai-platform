@@ -31,6 +31,7 @@ export async function POST(req: NextRequest) {
       google_rating = null,
       google_review_count = 0,
       show_google_rating = true,
+      cover_image_url = null,
       hourly_stays_enabled = true,
       last_minute_deals_enabled = false,
       subscription_plan = "pilot",
@@ -82,6 +83,7 @@ export async function POST(req: NextRequest) {
         google_rating: google_rating ? Number(google_rating) : null,
         google_review_count: Number(google_review_count || 0),
         show_google_rating: Boolean(show_google_rating),
+        cover_image_url,
         hourly_stays_enabled: Boolean(hourly_stays_enabled),
         last_minute_deals_enabled: Boolean(last_minute_deals_enabled),
         trial_ends_at: trialEndsAt,
@@ -97,7 +99,6 @@ export async function POST(req: NextRequest) {
       );
     }
 
-    // Save payout bank account if provided
     if (payout_account && payout_account.account_holder_name && payout_account.account_number && payout_account.ifsc_code) {
       const rawAcc = String(payout_account.account_number).replace(/\s+/g, "");
       const maskedAcc =

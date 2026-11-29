@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { Building2, Clock, Flame, ShieldCheck, Sparkles } from "lucide-react";
+import { Building2, Clock, Flame, LogIn, ShieldCheck, Sparkles } from "lucide-react";
 import { getSupabaseAdmin } from "@/lib/supabase";
 import HotelDirectoryClient, {
   DirectoryHotel,
@@ -88,9 +88,8 @@ export default async function HomePage() {
 
   return (
     <div className="min-h-screen bg-[#FAF7F0] text-[#111111]">
-      {/* Warm Concierge Top Navbar */}
       <header className="sticky top-0 z-30 backdrop-blur-xl bg-[#FAF7F0]/90 border-b border-[#E8E0D0]">
-        <div className="max-w-6xl mx-auto px-4 sm:px-6 h-16 flex items-center justify-between gap-3">
+        <div className="max-w-6xl mx-auto px-4 sm:px-6 h-16 flex items-center justify-between gap-2">
           <Link href="/" className="flex items-center gap-2.5">
             <span className="w-9 h-9 rounded-2xl bg-[#FFC107] text-[#111111] font-black text-base flex items-center justify-center shadow-ezo-glow">
               EZ
@@ -105,21 +104,27 @@ export default async function HomePage() {
             </div>
           </Link>
 
-          <div className="flex items-center gap-2.5">
+          <div className="flex items-center gap-2">
             <OneTimeKycModal />
             <Link
-              href="/onboard"
-              className="inline-flex items-center gap-2 rounded-full bg-[#111111] hover:bg-neutral-800 text-white text-xs sm:text-sm font-bold px-4 py-2.5 transition"
+              href="/login"
+              className="inline-flex items-center gap-1.5 rounded-full bg-white border border-[#E8E0D0] hover:border-[#111111] text-[#111111] text-xs font-extrabold px-3.5 py-2 transition"
             >
-              <Building2 className="w-4 h-4 text-[#FFC107]" />
-              <span>List Your Hotel</span>
+              <LogIn className="w-3.5 h-3.5 text-[#D99B00]" />
+              <span>Sign In</span>
+            </Link>
+            <Link
+              href="/onboard"
+              className="inline-flex items-center gap-1.5 rounded-full bg-[#111111] hover:bg-neutral-800 text-white text-xs font-extrabold px-4 py-2.5 transition"
+            >
+              <Building2 className="w-3.5 h-3.5 text-[#FFC107]" />
+              <span className="hidden sm:inline">List Your Hotel</span>
             </Link>
           </div>
         </div>
       </header>
 
       <main className="max-w-6xl mx-auto px-4 sm:px-6 py-8 sm:py-10 space-y-10">
-        {/* Swiggy CREW-Inspired Warm Editorial Hero */}
         <section className="rounded-4xl bg-white border border-[#E8E0D0] p-7 sm:p-10 shadow-crew-card relative overflow-hidden">
           <div className="absolute -top-20 -right-20 w-72 h-72 rounded-full bg-[#FFC107]/15 blur-3xl pointer-events-none" />
           <div className="relative z-10 max-w-2xl space-y-5">
@@ -169,7 +174,6 @@ export default async function HomePage() {
           </div>
         </section>
 
-        {/* Live Directory + Deals */}
         <HotelDirectoryClient hotels={hotels} />
       </main>
     </div>

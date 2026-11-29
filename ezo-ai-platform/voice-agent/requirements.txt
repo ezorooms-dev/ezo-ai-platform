@@ -1,0 +1,4 @@
+livekit-agents[sarvam,google]>=1.8.6,<2
+supabase>=2.10.0
+python-dotenv>=1.0.1
+httpx>=0.27.0

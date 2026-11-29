@@ -3,10 +3,10 @@ import { getSupabaseAdmin } from "@/lib/supabase";
 
 export async function GET(
   _req: NextRequest,
-  { params }: { params: { hotelId: string } }
+  { params }: { params: Promise<{ hotelId: string }> }
 ) {
   try {
-    const { hotelId } = params;
+    const { hotelId } = await params;
     const supabase = getSupabaseAdmin();
 
     const [hotelRes, bookingsRes, roomsRes, roomTypesRes, callLogsRes] =

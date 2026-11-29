@@ -60,6 +60,7 @@ async function resolveShortGoogleMapsLink(rawUrl: string): Promise<{
   finalUrl: string;
   ogTitle: string;
   ogDescription: string;
+  ogImage: string;
 }> {
   try {
     const res = await fetch(rawUrl, {
@@ -79,10 +80,13 @@ async function resolveShortGoogleMapsLink(rawUrl: string): Promise<{
     const ogDescription =
       extractMeta(html, "property", "og:description") ||
       extractMeta(html, "itemprop", "description");
+    const ogImage =
+      extractMeta(html, "property", "og:image") ||
+      extractMeta(html, "itemprop", "image");
 
-    return { finalUrl, ogTitle, ogDescription };
+    return { finalUrl, ogTitle, ogDescription, ogImage };
   } catch {
-    return { finalUrl: rawUrl, ogTitle: "", ogDescription: "" };
+    return { finalUrl: rawUrl, ogTitle: "", ogDescription: "", ogImage: "" };
   }
 }
 
@@ -97,12 +101,9 @@ export async function POST(req: NextRequest) {
     }
 
     const trimmed = gmb_url.trim();
-
-    // 1. Follow maps.app.goo.gl / goo.gl/maps redirects on the server
     const resolved = await resolveShortGoogleMapsLink(trimmed);
     const parsedFromUrl = extractNameFromMapsUrl(resolved.finalUrl);
 
-    // 2. Parse og:title (often "Hotel Name · Address") & og:description
     let bestName = parsedFromUrl.name;
     let bestAddress = parsedFromUrl.address;
     let bestCity = parsedFromUrl.city;
@@ -133,15 +134,11 @@ export async function POST(req: NextRequest) {
 
     const combinedMeta = `${resolved.ogTitle} ${resolved.ogDescription}`;
     const ratingMatch = combinedMeta.match(/([1-5]\.\d)\s*(?:★|stars?|\()/i);
-    if (ratingMatch) {
-      parsedRating = Number(ratingMatch[1]);
-    }
+    if (ratingMatch) parsedRating = Number(ratingMatch[1]);
     const reviewMatch = combinedMeta.match(/\(([\d,]+)\)/);
-    if (reviewMatch) {
-      parsedReviews = Number(reviewMatch[1].replace(/,/g, "")) || 0;
-    }
+    if (reviewMatch) parsedReviews = Number(reviewMatch[1].replace(/,/g, "")) || 0;
 
-    // 3. If GOOGLE_PLACES_API_KEY is configured, enrich with Google Places API (New)
+    // Official Google Places API (New): extracts exact Address, City, Phone, Rating, Photos, and Navigation URL
     const apiKey = process.env.GOOGLE_PLACES_API_KEY;
     if (apiKey && (bestName || bestAddress)) {
       try {
@@ -154,7 +151,7 @@ export async function POST(req: NextRequest) {
               "Content-Type": "application/json",
               "X-Goog-Api-Key": apiKey,
               "X-Goog-FieldMask":
-                "places.displayName,places.formattedAddress,places.rating,places.userRatingCount,places.nationalPhoneNumber",
+                "places.displayName,places.formattedAddress,places.addressComponents,places.rating,places.userRatingCount,places.nationalPhoneNumber,places.internationalPhoneNumber,places.googleMapsUri,places.photos",
             },
             body: JSON.stringify({ textQuery: searchQuery }),
           }
@@ -164,45 +161,61 @@ export async function POST(req: NextRequest) {
           const data = await placesRes.json();
           const place = data?.places?.[0];
           if (place) {
-            const formattedAddress: string = place.formattedAddress || bestAddress;
-            const addrParts = formattedAddress
-              .split(",")
-              .map((s: string) => s.trim())
+            const components: Array<{ longText?: string; types?: string[] }> =
+              place.addressComponents || [];
+            const locality =
+              components.find((c) => c.types?.includes("locality"))?.longText ||
+              components.find((c) =>
+                c.types?.includes("administrative_area_level_2")
+              )?.longText ||
+              bestCity;
+
+            const photoUrls: string[] = (place.photos || [])
+              .slice(0, 5)
+              .map((p: { name?: string }) =>
+                p.name ? `/api/hotels/photo?name=${encodeURIComponent(p.name)}` : ""
+              )
               .filter(Boolean);
-            const guessedCity =
-              addrParts.length >= 3
-                ? addrParts[addrParts.length - 3]
-                : bestCity;
+
+            const navUrl = place.googleMapsUri || resolved.finalUrl;
+            const phone =
+              place.internationalPhoneNumber || place.nationalPhoneNumber || "";
 
             return NextResponse.json({
               source: "google_places_api",
-              gmb_url: resolved.finalUrl,
+              gmb_url: navUrl,
+              google_maps_url: navUrl,
               name: place.displayName?.text || bestName,
-              city: guessedCity || "",
-              address: formattedAddress,
+              city: locality || "",
+              address: place.formattedAddress || bestAddress,
               google_rating: place.rating ?? parsedRating,
               google_review_count: place.userRatingCount ?? parsedReviews,
-              phone: place.nationalPhoneNumber || "",
+              phone,
+              photos: photoUrls,
+              cover_image_url: photoUrls[0] || null,
             });
           }
         }
       } catch {
-        // Fall through to resolved Google Maps metadata
+        // Fall through to link resolver
       }
     }
 
-    // 4. Return extracted Google Maps details (works even without API key)
+    const fallbackPhotos = resolved.ogImage ? [resolved.ogImage] : [];
+
     return NextResponse.json({
       source: "maps_link_resolver",
       gmb_url: resolved.finalUrl,
+      google_maps_url: resolved.finalUrl,
       name: bestName || "My Hotel Property",
       city: bestCity || "",
       address: bestAddress || "",
       google_rating: parsedRating,
       google_review_count: parsedReviews,
-      note: bestName
-        ? `Imported "${bestName}" directly from your Google Maps link. Review or edit any field below.`
-        : "Could not read place name from this link—please edit the hotel details below or add GOOGLE_PLACES_API_KEY in Vercel.",
+      phone: "",
+      photos: fallbackPhotos,
+      cover_image_url: fallbackPhotos[0] || null,
+      note: "Add GOOGLE_PLACES_API_KEY in Vercel to auto-import verified contact number, exact address, live Google ratings, and full hotel photo gallery (free up to 1,000 hotels/month).",
     });
   } catch (err) {
     console.error("POST /api/hotels/gmb-import error:", err);

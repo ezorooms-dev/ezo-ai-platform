@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import AstryxProvider from "@/components/AstryxProvider";
 import "./globals.css";
 
 export const metadata: Metadata = {
@@ -15,7 +16,7 @@ export default function RootLayout({
   return (
     <html lang="en">
       <body className="min-h-screen bg-[#FAF7F0] text-[#111111] font-sans selection:bg-[#FFC107] selection:text-[#111111]">
-        {children}
+        <AstryxProvider>{children}</AstryxProvider>
       </body>
     </html>
   );
