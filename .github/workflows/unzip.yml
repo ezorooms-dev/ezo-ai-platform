@@ -10,12 +10,12 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - name: Unzip ezo-ai-platform.zip to repo root
+      - name: Unzip ezo-ai-platform-v3-verified.zip to repo root
         run: |
           shopt -s dotglob
-          unzip -o ezo-ai-platform-v2.zip
+          unzip -o ezo-ai-platform-v3-verified.zip
           cp -r ezo-ai-platform/* .
-          rm -rf ezo-ai-platform ezo-ai-platform-v2.zip
+          rm -rf ezo-ai-platform-v3-verified.zip
           git config user.name "ezorooms-dev"
           git config user.email "ezorooms-dev@users.noreply.github.com"
           git add -A
