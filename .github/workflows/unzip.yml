@@ -1,0 +1,23 @@
+name: Extract EZO Platform
+on:
+  push:
+    paths:
+      - '.github/workflows/unzip.yml'
+permissions:
+  contents: write
+jobs:
+  extract:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Unzip ezo-ai-platform.zip to repo root
+        run: |
+          shopt -s dotglob
+          unzip -o ezo-ai-platform.zip
+          cp -r ezo-ai-platform/* .
+          rm -rf ezo-ai-platform ezo-ai-platform.zip
+          git config user.name "ezorooms-dev"
+          git config user.email "ezorooms-dev@users.noreply.github.com"
+          git add -A
+          git commit -m "Extract EZO AI & EZO Rooms codebase to repo root"
+          git push origin main
