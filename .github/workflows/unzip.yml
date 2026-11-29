@@ -13,9 +13,9 @@ jobs:
       - name: Unzip ezo-ai-platform.zip to repo root
         run: |
           shopt -s dotglob
-          unzip -o ezo-ai-platform.zip
+          unzip -o ezo-ai-platform-v2.zip
           cp -r ezo-ai-platform/* .
-          rm -rf ezo-ai-platform ezo-ai-platform.zip
+          rm -rf ezo-ai-platform ezo-ai-platform-v2.zip
           git config user.name "ezorooms-dev"
           git config user.email "ezorooms-dev@users.noreply.github.com"
           git add -A
