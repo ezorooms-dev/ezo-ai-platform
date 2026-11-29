@@ -1,3 +1,11 @@
+export type SubscriptionPlanId =
+  | "pilot"
+  | "desk"
+  | "growth"
+  | "autopilot"
+  | "trial"
+  | "pro";
+
 export interface Hotel {
   id: string;
   owner_id?: string | null;
@@ -9,10 +17,20 @@ export interface Hotel {
   razorpay_account_id?: string | null;
   voice_languages: string[];
   negotiation_strictness: "firm" | "balanced" | "flexible";
-  subscription_plan: "trial" | "growth" | "pro";
+  subscription_plan: SubscriptionPlanId;
+  subscription_status?: string;
+  trial_ends_at?: string | null;
   included_minutes: number;
   used_minutes: number;
   is_active: boolean;
+  gmb_url?: string | null;
+  google_rating?: number | null;
+  google_review_count?: number | null;
+  show_google_rating?: boolean;
+  hourly_stays_enabled?: boolean;
+  last_minute_deals_enabled?: boolean;
+  last_minute_start_hour?: number;
+  cover_image_url?: string | null;
   created_at: string;
 }
 
@@ -26,6 +44,7 @@ export interface RoomType {
   floor_rate: number;
   hourly_3hr_rate: number | null;
   hourly_6hr_rate: number | null;
+  hourly_12hr_rate?: number | null;
   max_guests: number;
   amenities: string[];
   image_url: string | null;
@@ -49,9 +68,12 @@ export interface Guest {
   id_type: "aadhaar" | "passport" | "driving_license" | "voter_id" | null;
   id_number_masked: string | null;
   id_document_url: string | null;
+  kyc_verified?: boolean;
   total_stays: number;
   created_at: string;
 }
+
+export type StayType = "overnight" | "hourly_3hr" | "hourly_6hr" | "hourly_12hr";
 
 export interface Booking {
   id: string;
@@ -61,7 +83,11 @@ export interface Booking {
   assigned_room_id: string | null;
   guest_id: string;
   channel: "ai_voice" | "qr_desk" | "ezo_rooms_app" | "staff_assisted";
-  stay_type: "overnight" | "hourly_3hr" | "hourly_6hr";
+  stay_type: StayType;
+  booked_for?: "self" | "other";
+  occupant_name?: string | null;
+  occupant_phone?: string | null;
+  is_last_minute_deal?: boolean;
   check_in: string;
   check_out: string;
   rack_rate_snapshot: number;
@@ -89,4 +115,15 @@ export interface CallLog {
   transcript: string | null;
   recording_url: string | null;
   created_at: string;
+}
+
+export interface PayoutAccount {
+  id: string;
+  hotel_id: string;
+  account_holder_name: string;
+  account_number_masked: string;
+  ifsc_code: string;
+  bank_name: string | null;
+  upi_id: string | null;
+  verified: boolean;
 }

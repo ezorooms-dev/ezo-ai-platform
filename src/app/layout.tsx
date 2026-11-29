@@ -2,9 +2,9 @@ import type { Metadata } from "next";
 import "./globals.css";
 
 export const metadata: Metadata = {
-  title: "EZO Rooms & EZO AI — Instant Direct Hotel Booking & AI Receptionist",
+  title: "EZO Rooms & EZO AI — Concierge Direct Stays & Hotel OS",
   description:
-    "Zero-friction QR desk hotel bookings and B2B AI Voice Receptionist operating system.",
+    "Verify Once, Stay Anywhere. Direct hotel stays, 3/6/12/24hr bookings, After-8 PM Last-Minute Deals, and 24x7 AI Voice Receptionist.",
 };
 
 export default function RootLayout({
@@ -13,8 +13,8 @@ export default function RootLayout({
   children: React.ReactNode;
 }>) {
   return (
-    <html lang="en" className="dark">
-      <body className="min-h-screen bg-[#0A0A0A] text-white font-sans selection:bg-[#FFC107] selection:text-[#0A0A0A]">
+    <html lang="en">
+      <body className="min-h-screen bg-[#FAF7F0] text-[#111111] font-sans selection:bg-[#FFC107] selection:text-[#111111]">
         {children}
       </body>
     </html>

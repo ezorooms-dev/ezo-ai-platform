@@ -3,14 +3,18 @@
 @tailwind utilities;
 
 :root {
+  --ezo-cream: #FAF7F0;
+  --ezo-sand: #F2ECE0;
+  --ezo-white: #FFFFFF;
   --ezo-yellow: #FFC107;
-  --ezo-black: #0A0A0A;
+  --ezo-ink: #111111;
+  --ezo-muted: #5E5A52;
 }
 
 html,
 body {
-  background-color: #0A0A0A;
-  color: #FFFFFF;
+  background-color: #FAF7F0;
+  color: #111111;
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
 }
@@ -18,7 +22,7 @@ body {
 @media print {
   body {
     background: #FFFFFF !important;
-    color: #0A0A0A !important;
+    color: #111111 !important;
   }
   .no-print {
     display: none !important;
@@ -26,6 +30,6 @@ body {
   .print-only-standee {
     display: block !important;
     box-shadow: none !important;
-    border: 4px solid #0A0A0A !important;
+    border: 4px solid #111111 !important;
   }
 }

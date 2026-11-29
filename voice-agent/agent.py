@@ -3,7 +3,6 @@ import logging
 import os
 import random
 import re
-import string
 import time
 from datetime import datetime, timedelta, timezone
 from typing import Any, Optional
@@ -107,7 +106,7 @@ STRICT 3-TIER NEGOTIATION LADDER (NEVER VIOLATE):
    - Only if the caller insists further, you may negotiate down to the **Floor Rate** (`floor_rate`).
    - STRICT GUARDRAIL: NEVER agree to, promise, or confirm any rate below `floor_rate`. Politely decline offers below `floor_rate` and hold firm at `floor_rate`.
 5. Once the caller agrees to a rate at or above `floor_rate`, ask for their full name (and confirm their phone number {caller_phone}), then call `confirm_room_booking` immediately.
-6. Read back their unique `EZO-XXXX` booking code and assigned room number clearly so they can collect the key at reception.
+6. Read back their unique `EZO-XXXX` booking code and assigned room number clearly, and offer to send them their WhatsApp room pass & UPI payment link via `send_whatsapp_payment_link`.
 7. Keep responses concise (1-2 natural spoken sentences per turn). Never mention internal terms like "rack_rate", "floor_rate", or "database".
 """.strip()
 
@@ -186,6 +185,11 @@ STRICT 3-TIER NEGOTIATION LADDER (NEVER VIOLATE):
             return json.dumps({"error": "Invalid room_type_id for this hotel."})
 
         floor_rate = float(room_type["floor_rate"])
+        if stay_type == "hourly_3hr" and room_type.get("hourly_3hr_rate"):
+            floor_rate = float(room_type["hourly_3hr_rate"])
+        elif stay_type == "hourly_6hr" and room_type.get("hourly_6hr_rate"):
+            floor_rate = float(room_type["hourly_6hr_rate"])
+
         if self.lowest_quoted_rate is None or agreed_rate < self.lowest_quoted_rate:
             self.lowest_quoted_rate = float(agreed_rate)
 
@@ -223,7 +227,6 @@ STRICT 3-TIER NEGOTIATION LADDER (NEVER VIOLATE):
         if not lock_res.data:
             return json.dumps({"error": "Room was just taken. Please check live rooms again."})
 
-        # Upsert guest
         existing_guest = (
             self.supabase.table("guests")
             .select("id, total_stays")
@@ -293,6 +296,20 @@ STRICT 3-TIER NEGOTIATION LADDER (NEVER VIOLATE):
             }
         )
 
+    @function_tool
+    async def send_whatsapp_payment_link(
+        self,
+        context: RunContext,
+        booking_code: str,
+    ) -> str:
+        """Generate the guest's direct EZO Rooms Digital Pass & UPI Payment URL."""
+        base_url = os.getenv("EZO_APP_URL", "https://ezo-ai-platform.vercel.app").rstrip("/")
+        pass_url = f"{base_url}/booking/{booking_code.upper()}"
+        if self.outcome != "booked":
+            self.outcome = "payment_link_sent"
+        logger.info("WhatsApp pass & UPI link ready for %s: %s", self.caller_phone, pass_url)
+        return json.dumps({"status": "ready", "booking_code": booking_code, "pass_url": pass_url})
+
     async def report_call_completion(self) -> None:
         duration_seconds = max(1, int(time.time() - self.call_started_at))
         payload = {
@@ -314,7 +331,6 @@ STRICT 3-TIER NEGOTIATION LADDER (NEVER VIOLATE):
             except Exception as exc:
                 logger.warning("Webhook post failed, falling back to direct Supabase insert: %s", exc)
 
-        # Direct Supabase fallback if webhook is unreachable
         self.supabase.table("call_logs").insert(payload).execute()
         added_minutes = round(duration_seconds / 60.0, 2)
         current_used = float(self.hotel.get("used_minutes") or 0)
@@ -327,7 +343,6 @@ async def entrypoint(ctx: JobContext) -> None:
     await ctx.connect()
     supabase = get_supabase()
 
-    # Extract SIP trunk dialed number and caller number from participant attributes or room metadata
     dialed_number = ""
     caller_phone = "unknown"
 
@@ -347,7 +362,6 @@ async def entrypoint(ctx: JobContext) -> None:
 
     hotel = lookup_hotel_by_phone(supabase, dialed_number)
     if not hotel:
-        # Fallback to first active hotel for local sandbox testing
         fallback = supabase.table("hotels").select("*").eq("is_active", True).limit(1).execute()
         if not fallback.data:
             logger.error("No active hotels found in Supabase.")

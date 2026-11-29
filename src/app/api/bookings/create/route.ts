@@ -21,6 +21,10 @@ export async function POST(req: NextRequest) {
       agreed_rate,
       channel = "qr_desk",
       stay_type = "overnight",
+      booked_for = "self",
+      occupant_name = null,
+      occupant_phone = null,
+      is_last_minute_deal = false,
       check_in,
       check_out,
     } = body ?? {};
@@ -40,12 +44,20 @@ export async function POST(req: NextRequest) {
       );
     }
 
+    if (booked_for === "other" && (!occupant_name || !occupant_phone)) {
+      return NextResponse.json(
+        { error: "Please enter the staying guest's name and mobile number." },
+        { status: 400 }
+      );
+    }
+
     const supabase = getSupabaseAdmin();
 
-    // 1. Validate room_type and floor_rate guardrail
     const { data: roomType, error: rtError } = await supabase
       .from("room_types")
-      .select("id, hotel_id, name, rack_rate, target_rate, floor_rate, hourly_3hr_rate, hourly_6hr_rate")
+      .select(
+        "id, hotel_id, name, rack_rate, target_rate, floor_rate, hourly_3hr_rate, hourly_6hr_rate, hourly_12hr_rate"
+      )
       .eq("id", room_type_id)
       .eq("hotel_id", hotel_id)
       .single();
@@ -57,22 +69,35 @@ export async function POST(req: NextRequest) {
       );
     }
 
+    let defaultRate = Number(roomType.target_rate);
+    let minAllowedRate = Number(roomType.floor_rate);
+
+    if (stay_type === "hourly_3hr" && roomType.hourly_3hr_rate) {
+      defaultRate = Number(roomType.hourly_3hr_rate);
+      minAllowedRate = Number(roomType.hourly_3hr_rate);
+    } else if (stay_type === "hourly_6hr" && roomType.hourly_6hr_rate) {
+      defaultRate = Number(roomType.hourly_6hr_rate);
+      minAllowedRate = Number(roomType.hourly_6hr_rate);
+    } else if (stay_type === "hourly_12hr" && roomType.hourly_12hr_rate) {
+      defaultRate = Number(roomType.hourly_12hr_rate);
+      minAllowedRate = Number(roomType.hourly_12hr_rate);
+    }
+
     const finalRate =
       agreed_rate !== undefined && agreed_rate !== null
         ? Number(agreed_rate)
-        : Number(roomType.target_rate);
+        : defaultRate;
 
-    if (!Number.isFinite(finalRate) || finalRate < Number(roomType.floor_rate)) {
+    if (!Number.isFinite(finalRate) || finalRate < minAllowedRate) {
       return NextResponse.json(
         {
-          error: `Agreed rate (₹${finalRate}) cannot be below the hotel floor rate (₹${roomType.floor_rate}).`,
-          floor_rate: Number(roomType.floor_rate),
+          error: `Agreed rate (₹${finalRate}) cannot be below the minimum allowed rate (₹${minAllowedRate}).`,
+          floor_rate: minAllowedRate,
         },
         { status: 400 }
       );
     }
 
-    // 2. Find an available room and atomically reserve it
     const { data: availableRooms, error: availError } = await supabase
       .from("rooms")
       .select("id, room_number, floor_label")
@@ -112,16 +137,17 @@ export async function POST(req: NextRequest) {
       );
     }
 
-    // 3. Upsert guest by normalized phone
     const normalizedPhone = normalizeIndianPhone(String(phone));
     const { data: existingGuest } = await supabase
       .from("guests")
-      .select("id, total_stays")
+      .select("id, total_stays, kyc_verified, id_document_url")
       .eq("phone", normalizedPhone)
       .maybeSingle();
 
     let guestId: string;
+    let guestKycVerified = false;
     if (existingGuest) {
+      guestKycVerified = Boolean(existingGuest.kyc_verified || existingGuest.id_document_url);
       const { data: updatedGuest, error: guestUpdateErr } = await supabase
         .from("guests")
         .update({
@@ -155,16 +181,19 @@ export async function POST(req: NextRequest) {
       guestId = createdGuest.id;
     }
 
-    // 4. Generate unique EZO-XXXX booking code and insert booking
     const now = new Date();
     const checkInIso = check_in ? new Date(check_in).toISOString() : now.toISOString();
-    let checkOutDate = new Date(now.getTime() + 24 * 60 * 60 * 1000);
-    if (stay_type === "hourly_3hr") {
-      checkOutDate = new Date(now.getTime() + 3 * 60 * 60 * 1000);
-    } else if (stay_type === "hourly_6hr") {
-      checkOutDate = new Date(now.getTime() + 6 * 60 * 60 * 1000);
-    }
-    const checkOutIso = check_out ? new Date(check_out).toISOString() : checkOutDate.toISOString();
+    const durationHours =
+      stay_type === "hourly_3hr"
+        ? 3
+        : stay_type === "hourly_6hr"
+        ? 6
+        : stay_type === "hourly_12hr"
+        ? 12
+        : 24;
+    const checkOutIso = check_out
+      ? new Date(check_out).toISOString()
+      : new Date(now.getTime() + durationHours * 60 * 60 * 1000).toISOString();
 
     let bookingRecord: { id: string; booking_code: string } | null = null;
     for (let attempt = 0; attempt < 5; attempt++) {
@@ -179,6 +208,11 @@ export async function POST(req: NextRequest) {
           guest_id: guestId,
           channel,
           stay_type,
+          booked_for: booked_for === "other" ? "other" : "self",
+          occupant_name: booked_for === "other" ? String(occupant_name).trim() : null,
+          occupant_phone:
+            booked_for === "other" ? normalizeIndianPhone(String(occupant_phone)) : null,
+          is_last_minute_deal: Boolean(is_last_minute_deal),
           check_in: checkInIso,
           check_out: checkOutIso,
           rack_rate_snapshot: Number(roomType.rack_rate),
@@ -211,6 +245,7 @@ export async function POST(req: NextRequest) {
         room_number: reservedRoom.room_number,
         floor_label: reservedRoom.floor_label,
         final_rate: finalRate,
+        kyc_verified: guestKycVerified,
       },
       { status: 201 }
     );

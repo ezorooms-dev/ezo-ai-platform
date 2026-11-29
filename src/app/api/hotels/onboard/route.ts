@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getSupabaseAdmin } from "@/lib/supabase";
+import { EZO_PLANS } from "@/lib/pricing";
 
 interface OnboardRoomTypeInput {
   name: string;
@@ -9,6 +10,7 @@ interface OnboardRoomTypeInput {
   floor_rate: number;
   hourly_3hr_rate?: number | null;
   hourly_6hr_rate?: number | null;
+  hourly_12hr_rate?: number | null;
   max_guests?: number;
   floor_label?: string;
   room_numbers: string[];
@@ -25,6 +27,14 @@ export async function POST(req: NextRequest) {
       ai_phone_number,
       negotiation_strictness = "balanced",
       voice_languages = ["English", "Telugu", "Hindi"],
+      gmb_url = null,
+      google_rating = null,
+      google_review_count = 0,
+      show_google_rating = true,
+      hourly_stays_enabled = true,
+      last_minute_deals_enabled = false,
+      subscription_plan = "pilot",
+      payout_account = null,
       room_types = [],
     } = body ?? {};
 
@@ -48,6 +58,12 @@ export async function POST(req: NextRequest) {
       .replace(/[^a-z0-9-]+/g, "-")
       .replace(/^-+|-+$/g, "");
 
+    const matchedPlan = EZO_PLANS.find((p) => p.id === subscription_plan) || EZO_PLANS[0];
+    const trialEndsAt =
+      matchedPlan.id === "pilot"
+        ? new Date(Date.now() + 15 * 24 * 60 * 60 * 1000).toISOString()
+        : null;
+
     const supabase = getSupabaseAdmin();
 
     const { data: hotel, error: hotelError } = await supabase
@@ -60,6 +76,15 @@ export async function POST(req: NextRequest) {
         ai_phone_number: ai_phone_number ? String(ai_phone_number).trim() : null,
         negotiation_strictness,
         voice_languages,
+        subscription_plan: matchedPlan.id,
+        included_minutes: matchedPlan.includedMinutes,
+        gmb_url,
+        google_rating: google_rating ? Number(google_rating) : null,
+        google_review_count: Number(google_review_count || 0),
+        show_google_rating: Boolean(show_google_rating),
+        hourly_stays_enabled: Boolean(hourly_stays_enabled),
+        last_minute_deals_enabled: Boolean(last_minute_deals_enabled),
+        trial_ends_at: trialEndsAt,
         is_active: true,
       })
       .select("id, slug")
@@ -70,6 +95,24 @@ export async function POST(req: NextRequest) {
         { error: hotelError?.message || "Could not register hotel (slug or phone may already exist)." },
         { status: 400 }
       );
+    }
+
+    // Save payout bank account if provided
+    if (payout_account && payout_account.account_holder_name && payout_account.account_number && payout_account.ifsc_code) {
+      const rawAcc = String(payout_account.account_number).replace(/\s+/g, "");
+      const maskedAcc =
+        rawAcc.length > 4
+          ? `${"X".repeat(rawAcc.length - 4)}${rawAcc.slice(-4)}`
+          : rawAcc;
+
+      await supabase.from("hotel_payout_accounts").insert({
+        hotel_id: hotel.id,
+        account_holder_name: String(payout_account.account_holder_name).trim(),
+        account_number_masked: maskedAcc,
+        ifsc_code: String(payout_account.ifsc_code).trim().toUpperCase(),
+        bank_name: payout_account.bank_name ? String(payout_account.bank_name).trim() : null,
+        upi_id: payout_account.upi_id ? String(payout_account.upi_id).trim() : null,
+      });
     }
 
     for (const rt of room_types as OnboardRoomTypeInput[]) {
@@ -96,8 +139,9 @@ export async function POST(req: NextRequest) {
           rack_rate: rack,
           target_rate: target,
           floor_rate: floor,
-          hourly_3hr_rate: rt.hourly_3hr_rate ? Number(rt.hourly_3hr_rate) : null,
-          hourly_6hr_rate: rt.hourly_6hr_rate ? Number(rt.hourly_6hr_rate) : null,
+          hourly_3hr_rate: hourly_stays_enabled && rt.hourly_3hr_rate ? Number(rt.hourly_3hr_rate) : null,
+          hourly_6hr_rate: hourly_stays_enabled && rt.hourly_6hr_rate ? Number(rt.hourly_6hr_rate) : null,
+          hourly_12hr_rate: hourly_stays_enabled && rt.hourly_12hr_rate ? Number(rt.hourly_12hr_rate) : null,
           max_guests: Number(rt.max_guests || 2),
         })
         .select("id")

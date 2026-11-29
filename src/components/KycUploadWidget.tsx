@@ -61,41 +61,40 @@ export default function KycUploadWidget({
   }
 
   return (
-    <div className="rounded-3xl bg-[#141414] border border-[#262626] p-6 space-y-4">
-      <div className="flex items-center justify-between">
+    <div className="rounded-3xl bg-white border border-[#E8E0D0] p-6 space-y-4 shadow-crew-card">
+      <div className="flex items-center justify-between gap-2">
         <div>
-          <h3 className="text-base font-extrabold text-white flex items-center gap-2">
-            <ShieldCheck className="w-5 h-5 text-[#FFC107]" />
-            Express KYC ID Upload
+          <h3 className="text-base font-black text-[#111111] flex items-center gap-2">
+            <ShieldCheck className="w-5 h-5 text-[#D99B00]" />
+            One-Time KYC ID Vault
           </h3>
-          <p className="text-xs text-[#A3A3A3] mt-0.5">
-            Upload your Aadhaar or valid ID once to skip paper registers at the
-            desk.
+          <p className="text-xs text-[#5E5A52] mt-0.5">
+            Upload once — auto-attaches to all your future EZO Rooms bookings.
           </p>
         </div>
         {uploadedUrl && (
-          <span className="inline-flex items-center gap-1 rounded-full bg-emerald-500/15 text-emerald-400 px-3 py-1 text-xs font-bold">
+          <span className="inline-flex items-center gap-1 rounded-full bg-emerald-50 border border-emerald-200 text-emerald-700 px-3 py-1 text-xs font-bold">
             <CheckCircle2 className="w-3.5 h-3.5" />
-            Uploaded
+            Verified
           </span>
         )}
       </div>
 
       {uploadedUrl ? (
-        <div className="rounded-2xl bg-emerald-500/10 border border-emerald-500/30 p-4 flex items-center justify-between gap-3">
+        <div className="rounded-2xl bg-emerald-50 border border-emerald-200 p-4 flex items-center justify-between gap-3">
           <div className="flex items-center gap-3">
-            <FileText className="w-5 h-5 text-emerald-400 shrink-0" />
+            <FileText className="w-5 h-5 text-emerald-700 shrink-0" />
             <div className="text-xs">
-              <p className="font-bold text-white uppercase">{idType}</p>
-              <p className="text-emerald-300">
-                ID verified & synced to hotel front desk
+              <p className="font-extrabold text-emerald-950 uppercase">{idType}</p>
+              <p className="text-emerald-800">
+                Saved to One-Time KYC & synced to front desk
               </p>
             </div>
           </div>
           <button
             type="button"
             onClick={() => setUploadedUrl(null)}
-            className="text-xs font-bold text-[#FFC107] hover:underline"
+            className="text-xs font-extrabold text-[#111111] hover:underline"
           >
             Replace
           </button>
@@ -104,13 +103,13 @@ export default function KycUploadWidget({
         <form onSubmit={handleSubmit} className="space-y-4">
           <div className="grid grid-cols-2 gap-3">
             <div>
-              <label className="block text-[11px] font-bold uppercase tracking-wider text-[#A3A3A3] mb-1.5">
+              <label className="block text-[11px] font-bold uppercase text-[#5E5A52] mb-1">
                 ID Type
               </label>
               <select
                 value={idType}
                 onChange={(e) => setIdType(e.target.value)}
-                className="w-full rounded-2xl bg-[#0A0A0A] border border-[#262626] px-3.5 py-3 text-sm text-white focus:outline-none focus:border-[#FFC107]"
+                className="w-full rounded-2xl bg-[#FAF7F0] border border-[#E8E0D0] px-3.5 py-3 text-sm font-bold text-[#111111]"
               >
                 <option value="aadhaar">Aadhaar Card</option>
                 <option value="driving_license">Driving License</option>
@@ -120,7 +119,7 @@ export default function KycUploadWidget({
             </div>
 
             <div>
-              <label className="block text-[11px] font-bold uppercase tracking-wider text-[#A3A3A3] mb-1.5">
+              <label className="block text-[11px] font-bold uppercase text-[#5E5A52] mb-1">
                 Last 4 Digits
               </label>
               <input
@@ -131,18 +130,18 @@ export default function KycUploadWidget({
                   setIdLast4(e.target.value.replace(/[^a-zA-Z0-9]/g, "").slice(0, 4))
                 }
                 placeholder="1234"
-                className="w-full rounded-2xl bg-[#0A0A0A] border border-[#262626] px-3.5 py-3 text-sm text-white placeholder:text-[#737373] focus:outline-none focus:border-[#FFC107]"
+                className="w-full rounded-2xl bg-[#FAF7F0] border border-[#E8E0D0] px-3.5 py-3 text-sm text-[#111111]"
               />
             </div>
           </div>
 
-          <label className="flex flex-col items-center justify-center rounded-2xl border-2 border-dashed border-[#262626] hover:border-[#FFC107] bg-[#0A0A0A] p-6 cursor-pointer transition text-center">
-            <Upload className="w-6 h-6 text-[#FFC107] mb-2" />
-            <span className="text-sm font-bold text-white">
+          <label className="flex flex-col items-center justify-center rounded-2xl border-2 border-dashed border-[#E8E0D0] hover:border-[#FFC107] bg-[#FAF7F0] p-6 cursor-pointer transition text-center">
+            <Upload className="w-6 h-6 text-[#D99B00] mb-2" />
+            <span className="text-sm font-bold text-[#111111]">
               {file ? file.name : "Tap to take photo or upload ID"}
             </span>
-            <span className="text-xs text-[#737373] mt-1">
-              JPG, PNG, or PDF (stored securely in guest-ids)
+            <span className="text-xs text-[#8A8478] mt-1">
+              JPG, PNG, or PDF (stored securely)
             </span>
             <input
               type="file"
@@ -153,15 +152,15 @@ export default function KycUploadWidget({
           </label>
 
           {error && (
-            <div className="rounded-2xl bg-red-500/10 border border-red-500/30 px-4 py-3 text-xs text-red-400 font-semibold">
+            <p className="text-xs font-semibold text-red-700 bg-red-50 border border-red-200 rounded-xl px-3 py-2">
               {error}
-            </div>
+            </p>
           )}
 
           <button
             type="submit"
             disabled={uploading || !file}
-            className="w-full inline-flex items-center justify-center gap-2 rounded-2xl bg-[#FFC107] text-[#0A0A0A] font-extrabold py-3.5 px-5 text-sm hover:bg-[#FFB300] disabled:opacity-50 transition"
+            className="w-full inline-flex items-center justify-center gap-2 rounded-2xl bg-[#FFC107] hover:bg-[#F5B400] text-[#111111] font-extrabold py-3.5 px-5 text-sm disabled:opacity-50 shadow-ezo-glow transition"
           >
             {uploading ? (
               <>
@@ -169,7 +168,7 @@ export default function KycUploadWidget({
                 Uploading ID...
               </>
             ) : (
-              "Submit KYC to Front Desk"
+              "Save to One-Time KYC"
             )}
           </button>
         </form>

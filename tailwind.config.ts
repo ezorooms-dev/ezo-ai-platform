@@ -10,12 +10,15 @@ const config: Config = {
     extend: {
       colors: {
         ezo: {
+          cream: "#FAF7F0",
+          sand: "#F2ECE0",
+          white: "#FFFFFF",
+          border: "#E8E0D0",
           yellow: "#FFC107",
-          yellowHover: "#FFB300",
-          black: "#0A0A0A",
-          card: "#141414",
-          border: "#262626",
-          muted: "#A3A3A3",
+          yellowHover: "#F5B400",
+          yellowSoft: "#FFF6D6",
+          ink: "#111111",
+          muted: "#5E5A52",
         },
       },
       borderRadius: {
@@ -23,8 +26,9 @@ const config: Config = {
         "4xl": "2rem",
       },
       boxShadow: {
-        "ezo-card": "0 8px 30px rgba(0, 0, 0, 0.24)",
-        "ezo-glow": "0 0 0 1px rgba(255, 193, 7, 0.25), 0 10px 30px rgba(255, 193, 7, 0.12)",
+        "crew-card": "0 8px 30px rgba(17, 17, 17, 0.05)",
+        "crew-float": "0 16px 40px rgba(17, 17, 17, 0.09)",
+        "ezo-glow": "0 8px 24px rgba(255, 193, 7, 0.28)",
       },
     },
   },

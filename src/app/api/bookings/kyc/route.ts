@@ -30,8 +30,7 @@ export async function POST(req: NextRequest) {
 
     const ext = file.name.split(".").pop()?.toLowerCase() || "jpg";
     const storagePath = `${booking.booking_code}/${Date.now()}-${idType}.${ext}`;
-    const arrayBuffer = await file.arrayBuffer();
-    const buffer = Buffer.from(arrayBuffer);
+    const buffer = Buffer.from(await file.arrayBuffer());
 
     const { error: uploadErr } = await supabase.storage
       .from("guest-ids")
@@ -59,6 +58,7 @@ export async function POST(req: NextRequest) {
         id_type: idType,
         id_number_masked: masked,
         id_document_url: publicUrlData.publicUrl,
+        kyc_verified: true,
       })
       .eq("id", booking.guest_id);
 
@@ -71,6 +71,7 @@ export async function POST(req: NextRequest) {
       id_type: idType,
       id_number_masked: masked,
       id_document_url: publicUrlData.publicUrl,
+      kyc_verified: true,
     });
   } catch (err) {
     console.error("POST /api/bookings/kyc error:", err);

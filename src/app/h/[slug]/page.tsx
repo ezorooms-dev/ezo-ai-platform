@@ -34,22 +34,28 @@ export default async function HotelQrDeskPage({
     supabase
       .from("rooms")
       .select("id, room_type_id, status")
-      .eq("hotel_id", hotel.id)
-      .eq("status", "available"),
+      .eq("hotel_id", hotel.id),
   ]);
 
   const rawRoomTypes = (roomTypesRes.data ?? []) as RoomType[];
-  const availableRooms = roomsRes.data ?? [];
+  const allRooms = roomsRes.data ?? [];
+  const availableRooms = allRooms.filter((r) => r.status === "available");
 
   const roomTypesWithCounts: RoomTypeWithAvailability[] = rawRoomTypes.map(
     (rt) => ({
       ...rt,
       available_count: availableRooms.filter((r) => r.room_type_id === rt.id)
         .length,
+      total_count: allRooms.filter((r) => r.room_type_id === rt.id).length,
     })
   );
 
   return (
-    <QrBookingClient hotel={hotel as Hotel} roomTypes={roomTypesWithCounts} />
+    <QrBookingClient
+      hotel={hotel as Hotel}
+      roomTypes={roomTypesWithCounts}
+      totalHotelRooms={allRooms.length}
+      availableHotelRooms={availableRooms.length}
+    />
   );
 }

@@ -8,10 +8,18 @@ import {
   Plus,
   Trash2,
   ArrowRight,
-  Loader2,
   ArrowLeft,
+  Loader2,
   Sparkles,
+  Link2,
+  Star,
+  Landmark,
+  CheckCircle2,
+  Clock,
+  Flame,
 } from "lucide-react";
+import { EZO_PLANS } from "@/lib/pricing";
+import { formatINR } from "@/lib/supabase";
 
 interface RoomTypeDraft {
   name: string;
@@ -21,19 +29,21 @@ interface RoomTypeDraft {
   floor_rate: string;
   hourly_3hr_rate: string;
   hourly_6hr_rate: string;
+  hourly_12hr_rate: string;
   max_guests: string;
   floor_label: string;
   room_numbers_csv: string;
 }
 
 const emptyRoomType = (): RoomTypeDraft => ({
-  name: "Deluxe AC Room",
-  description: "Spacious AC room with king bed, Wi-Fi, and Smart TV",
-  rack_rate: "3000",
-  target_rate: "2200",
-  floor_rate: "1800",
-  hourly_3hr_rate: "999",
-  hourly_6hr_rate: "1499",
+  name: "Deluxe AC King",
+  description: "Spacious AC room with king bed, high-speed Wi-Fi, and Smart TV",
+  rack_rate: "3200",
+  target_rate: "2299",
+  floor_rate: "1750",
+  hourly_3hr_rate: "899",
+  hourly_6hr_rate: "1299",
+  hourly_12hr_rate: "1699",
   max_guests: "2",
   floor_label: "3rd Floor",
   room_numbers_csv: "301, 302, 303",
@@ -41,16 +51,39 @@ const emptyRoomType = (): RoomTypeDraft => ({
 
 export default function OnboardHotelPage() {
   const router = useRouter();
+  const [step, setStep] = useState<1 | 2 | 3 | 4>(1);
+
+  // Step 1: GMB or Manual Property Details
+  const [gmbUrl, setGmbUrl] = useState("");
+  const [importingGmb, setImportingGmb] = useState(false);
+  const [gmbMessage, setGmbMessage] = useState<string | null>(null);
+  const [googleRating, setGoogleRating] = useState<string>("");
+  const [googleReviewCount, setGoogleReviewCount] = useState<string>("0");
+  const [showGoogleRating, setShowGoogleRating] = useState(true);
+
   const [name, setName] = useState("");
   const [slug, setSlug] = useState("");
   const [slugEdited, setSlugEdited] = useState(false);
   const [city, setCity] = useState("");
   const [address, setAddress] = useState("");
   const [aiPhone, setAiPhone] = useState("");
-  const [strictness, setStrictness] = useState<"firm" | "balanced" | "flexible">(
-    "balanced"
-  );
+
+  // Step 2: Rooms & 3/6/12/24hr Pricing
+  const [hourlyEnabled, setHourlyEnabled] = useState(true);
+  const [dealsEnabled, setDealsEnabled] = useState(true);
+  const [strictness, setStrictness] = useState<"firm" | "balanced" | "flexible">("balanced");
   const [roomTypes, setRoomTypes] = useState<RoomTypeDraft[]>([emptyRoomType()]);
+
+  // Step 3: Bank Payout Account
+  const [holderName, setHolderName] = useState("");
+  const [accountNumber, setAccountNumber] = useState("");
+  const [ifscCode, setIfscCode] = useState("");
+  const [bankName, setBankName] = useState("");
+  const [upiId, setUpiId] = useState("");
+
+  // Step 4: Subscription Plan
+  const [selectedPlan, setSelectedPlan] = useState<"pilot" | "desk" | "growth" | "autopilot">("pilot");
+
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -67,6 +100,38 @@ export default function OnboardHotelPage() {
     }
   }
 
+  async function handleGmbImport() {
+    if (!gmbUrl.trim()) return;
+    setImportingGmb(true);
+    setGmbMessage(null);
+    try {
+      const res = await fetch("/api/hotels/gmb-import", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ gmb_url: gmbUrl.trim() }),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        setGmbMessage(data.error || "Could not parse GMB link.");
+      } else {
+        if (data.name) handleNameChange(data.name);
+        if (data.city) setCity(data.city);
+        if (data.address) setAddress(data.address);
+        if (data.google_rating) setGoogleRating(String(data.google_rating));
+        if (data.google_review_count) setGoogleReviewCount(String(data.google_review_count));
+        if (data.phone && !aiPhone) setAiPhone(data.phone);
+        setGmbMessage(
+          data.note ||
+            `Imported "${data.name}" (${data.google_rating ?? "—"}★) from Google.`
+        );
+      }
+    } catch {
+      setGmbMessage("Network error reading Google link.");
+    } finally {
+      setImportingGmb(false);
+    }
+  }
+
   function updateRoomType(index: number, field: keyof RoomTypeDraft, value: string) {
     setRoomTypes((prev) =>
       prev.map((item, idx) => (idx === index ? { ...item, [field]: value } : item))
@@ -78,12 +143,13 @@ export default function OnboardHotelPage() {
       ...prev,
       {
         name: "Executive Suite",
-        description: "Premium suite with seating area and balcony",
-        rack_rate: "4500",
-        target_rate: "3400",
-        floor_rate: "2800",
-        hourly_3hr_rate: "",
-        hourly_6hr_rate: "",
+        description: "Premium suite with lounge seating and breakfast",
+        rack_rate: "4800",
+        target_rate: "3499",
+        floor_rate: "2700",
+        hourly_3hr_rate: "1399",
+        hourly_6hr_rate: "1999",
+        hourly_12hr_rate: "2599",
         max_guests: "3",
         floor_label: "4th Floor",
         room_numbers_csv: "401, 402",
@@ -91,12 +157,7 @@ export default function OnboardHotelPage() {
     ]);
   }
 
-  function removeRoomType(index: number) {
-    setRoomTypes((prev) => prev.filter((_, idx) => idx !== index));
-  }
-
-  async function handleSubmit(e: React.FormEvent) {
-    e.preventDefault();
+  async function handleSubmit() {
     setSubmitting(true);
     setError(null);
 
@@ -108,14 +169,32 @@ export default function OnboardHotelPage() {
         address,
         ai_phone_number: aiPhone || null,
         negotiation_strictness: strictness,
+        gmb_url: gmbUrl || null,
+        google_rating: googleRating ? Number(googleRating) : null,
+        google_review_count: Number(googleReviewCount || 0),
+        show_google_rating: showGoogleRating,
+        hourly_stays_enabled: hourlyEnabled,
+        last_minute_deals_enabled: dealsEnabled,
+        subscription_plan: selectedPlan,
+        payout_account:
+          holderName && accountNumber && ifscCode
+            ? {
+                account_holder_name: holderName,
+                account_number: accountNumber,
+                ifsc_code: ifscCode,
+                bank_name: bankName,
+                upi_id: upiId,
+              }
+            : null,
         room_types: roomTypes.map((rt) => ({
           name: rt.name,
           description: rt.description,
           rack_rate: Number(rt.rack_rate),
           target_rate: Number(rt.target_rate),
           floor_rate: Number(rt.floor_rate),
-          hourly_3hr_rate: rt.hourly_3hr_rate ? Number(rt.hourly_3hr_rate) : null,
-          hourly_6hr_rate: rt.hourly_6hr_rate ? Number(rt.hourly_6hr_rate) : null,
+          hourly_3hr_rate: hourlyEnabled && rt.hourly_3hr_rate ? Number(rt.hourly_3hr_rate) : null,
+          hourly_6hr_rate: hourlyEnabled && rt.hourly_6hr_rate ? Number(rt.hourly_6hr_rate) : null,
+          hourly_12hr_rate: hourlyEnabled && rt.hourly_12hr_rate ? Number(rt.hourly_12hr_rate) : null,
           max_guests: Number(rt.max_guests || 2),
           floor_label: rt.floor_label || "3rd Floor",
           room_numbers: rt.room_numbers_csv
@@ -140,54 +219,111 @@ export default function OnboardHotelPage() {
 
       router.push(`/dashboard/${data.hotel_id}`);
     } catch {
-      setError("Network error while saving hotel.");
+      setError("Network error while launching hotel.");
       setSubmitting(false);
     }
   }
 
+  const activePlan = EZO_PLANS.find((p) => p.id === selectedPlan) || EZO_PLANS[0];
+
   return (
-    <div className="min-h-screen bg-[#0A0A0A] text-white pb-20">
-      <header className="sticky top-0 z-20 backdrop-blur-xl bg-[#0A0A0A]/90 border-b border-[#262626]">
+    <div className="min-h-screen bg-[#FAF7F0] text-[#111111] pb-20">
+      <header className="sticky top-0 z-20 backdrop-blur-xl bg-[#FAF7F0]/90 border-b border-[#E8E0D0]">
         <div className="max-w-3xl mx-auto px-4 h-16 flex items-center justify-between">
           <Link
             href="/"
-            className="inline-flex items-center gap-1.5 text-xs font-bold text-[#A3A3A3] hover:text-white"
+            className="inline-flex items-center gap-1.5 text-xs font-bold text-[#5E5A52] hover:text-[#111111]"
           >
             <ArrowLeft className="w-4 h-4" />
             EZO Rooms
           </Link>
-          <span className="inline-flex items-center gap-1.5 text-xs font-black uppercase tracking-widest text-[#FFC107]">
-            <Building2 className="w-4 h-4" />
-            EZO AI Onboarding
+          <span className="inline-flex items-center gap-1.5 text-xs font-black uppercase tracking-widest text-[#9A6B00]">
+            <Building2 className="w-4 h-4 text-[#D99B00]" />
+            EZO AI Partner Onboarding
           </span>
         </div>
       </header>
 
       <main className="max-w-3xl mx-auto px-4 pt-8 space-y-6">
-        <div className="space-y-2">
-          <span className="inline-flex items-center gap-1.5 rounded-full bg-[#FFC107]/15 text-[#FFC107] px-3 py-1 text-xs font-bold">
-            <Sparkles className="w-3.5 h-3.5" />
-            Go Live in 2 Minutes
-          </span>
-          <h1 className="text-3xl font-black tracking-tight">
-            Register Your Hotel on EZO AI
-          </h1>
-          <p className="text-sm text-[#A3A3A3]">
-            Configure your property details, 3-tier AI pricing guardrails (Rack,
-            Target, and Floor), and physical room inventory.
-          </p>
+        {/* Progress Stepper */}
+        <div className="grid grid-cols-4 gap-2">
+          {[
+            { num: 1 as const, label: "1. Property" },
+            { num: 2 as const, label: "2. Rooms & Stays" },
+            { num: 3 as const, label: "3. Bank Payouts" },
+            { num: 4 as const, label: "4. Plan & Launch" },
+          ].map((s) => (
+            <button
+              key={s.num}
+              type="button"
+              onClick={() => setStep(s.num)}
+              className={`rounded-2xl py-2.5 px-2 text-xs font-extrabold transition border ${
+                step === s.num
+                  ? "bg-[#111111] text-white border-[#111111]"
+                  : step > s.num
+                  ? "bg-[#FFF6D6] text-[#8A5F00] border-[#FFC107]/50"
+                  : "bg-white text-[#8A8478] border-[#E8E0D0]"
+              }`}
+            >
+              {s.label}
+            </button>
+          ))}
         </div>
 
-        <form onSubmit={handleSubmit} className="space-y-6">
-          {/* Step 1: Property Details */}
-          <section className="rounded-3xl bg-[#141414] border border-[#262626] p-6 space-y-4">
-            <h2 className="text-base font-extrabold text-[#FFC107]">
-              1. Property Details & AI Desk Phone
-            </h2>
+        {/* STEP 1: GMB Link Import or Manual Entry */}
+        {step === 1 && (
+          <section className="rounded-4xl bg-white border border-[#E8E0D0] p-6 sm:p-8 space-y-6 shadow-crew-card">
+            <div className="space-y-1">
+              <span className="inline-flex items-center gap-1 rounded-full bg-[#FFF6D6] text-[#8A5F00] px-3 py-1 text-[11px] font-extrabold">
+                <Sparkles className="w-3.5 h-3.5 text-[#D99B00]" />
+                1-Click Google My Business Import
+              </span>
+              <h1 className="text-2xl font-black tracking-tight">
+                Import Your Hotel Details
+              </h1>
+              <p className="text-xs text-[#5E5A52]">
+                Paste your Google Maps / Google My Business link to auto-fill
+                name, address, and ratings—or enter details manually below.
+              </p>
+            </div>
+
+            <div className="rounded-3xl bg-[#FAF7F0] border border-[#E8E0D0] p-4 space-y-3">
+              <label className="block text-[11px] font-extrabold uppercase tracking-wider text-[#5E5A52]">
+                Google My Business / Google Maps Link
+              </label>
+              <div className="flex flex-col sm:flex-row gap-2.5">
+                <div className="relative flex-1">
+                  <Link2 className="w-4 h-4 text-[#8A8478] absolute left-3.5 top-1/2 -translate-y-1/2" />
+                  <input
+                    type="url"
+                    value={gmbUrl}
+                    onChange={(e) => setGmbUrl(e.target.value)}
+                    placeholder="https://maps.google.com/maps/place/Hotel+Blu+Warangal..."
+                    className="w-full rounded-2xl bg-white border border-[#E8E0D0] pl-10 pr-4 py-3 text-sm text-[#111111] focus:outline-none focus:border-[#FFC107]"
+                  />
+                </div>
+                <button
+                  type="button"
+                  disabled={importingGmb || !gmbUrl.trim()}
+                  onClick={handleGmbImport}
+                  className="inline-flex items-center justify-center gap-1.5 rounded-2xl bg-[#FFC107] text-[#111111] font-extrabold px-5 py-3 text-xs hover:bg-[#F5B400] disabled:opacity-50 transition whitespace-nowrap"
+                >
+                  {importingGmb ? (
+                    <Loader2 className="w-4 h-4 animate-spin" />
+                  ) : (
+                    <Sparkles className="w-4 h-4" />
+                  )}
+                  Fetch Details
+                </button>
+              </div>
+              {gmbMessage && (
+                <p className="text-xs font-semibold text-[#8A5F00]">{gmbMessage}</p>
+              )}
+            </div>
 
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
               <div>
-                <label className="block text-xs font-bold uppercase tracking-wider text-[#A3A3A3] mb-1.5">
+                <label className="block text-[11px] font-bold uppercase text-[#5E5A52] mb-1">
                   Hotel Name *
                 </label>
                 <input
@@ -196,16 +332,16 @@ export default function OnboardHotelPage() {
                   value={name}
                   onChange={(e) => handleNameChange(e.target.value)}
                   placeholder="Hotel Blu"
-                  className="w-full rounded-2xl bg-[#0A0A0A] border border-[#262626] px-4 py-3 text-sm text-white focus:outline-none focus:border-[#FFC107]"
+                  className="w-full rounded-2xl bg-[#FAF7F0] border border-[#E8E0D0] px-4 py-3 text-sm text-[#111111] focus:outline-none focus:border-[#FFC107]"
                 />
               </div>
 
               <div>
-                <label className="block text-xs font-bold uppercase tracking-wider text-[#A3A3A3] mb-1.5">
-                  QR Booking URL Slug *
+                <label className="block text-[11px] font-bold uppercase text-[#5E5A52] mb-1">
+                  Booking URL Slug *
                 </label>
-                <div className="flex items-center rounded-2xl bg-[#0A0A0A] border border-[#262626] focus-within:border-[#FFC107] overflow-hidden">
-                  <span className="px-3 py-3 text-xs text-[#737373] border-r border-[#262626]">
+                <div className="flex items-center rounded-2xl bg-[#FAF7F0] border border-[#E8E0D0] overflow-hidden focus-within:border-[#FFC107]">
+                  <span className="px-3 py-3 text-xs font-bold text-[#8A8478] border-r border-[#E8E0D0]">
                     /h/
                   </span>
                   <input
@@ -217,13 +353,13 @@ export default function OnboardHotelPage() {
                       setSlug(e.target.value);
                     }}
                     placeholder="hotel-blu"
-                    className="w-full bg-transparent px-3 py-3 text-sm text-white focus:outline-none"
+                    className="w-full bg-transparent px-3 py-3 text-sm text-[#111111] focus:outline-none"
                   />
                 </div>
               </div>
 
               <div>
-                <label className="block text-xs font-bold uppercase tracking-wider text-[#A3A3A3] mb-1.5">
+                <label className="block text-[11px] font-bold uppercase text-[#5E5A52] mb-1">
                   City *
                 </label>
                 <input
@@ -232,26 +368,26 @@ export default function OnboardHotelPage() {
                   value={city}
                   onChange={(e) => setCity(e.target.value)}
                   placeholder="Warangal"
-                  className="w-full rounded-2xl bg-[#0A0A0A] border border-[#262626] px-4 py-3 text-sm text-white focus:outline-none focus:border-[#FFC107]"
+                  className="w-full rounded-2xl bg-[#FAF7F0] border border-[#E8E0D0] px-4 py-3 text-sm text-[#111111] focus:outline-none focus:border-[#FFC107]"
                 />
               </div>
 
               <div>
-                <label className="block text-xs font-bold uppercase tracking-wider text-[#A3A3A3] mb-1.5">
-                  Dedicated +91 AI Phone Number
+                <label className="block text-[11px] font-bold uppercase text-[#5E5A52] mb-1">
+                  AI Receptionist +91 Phone
                 </label>
                 <input
                   type="tel"
                   value={aiPhone}
                   onChange={(e) => setAiPhone(e.target.value)}
                   placeholder="+918045678900"
-                  className="w-full rounded-2xl bg-[#0A0A0A] border border-[#262626] px-4 py-3 text-sm text-white focus:outline-none focus:border-[#FFC107]"
+                  className="w-full rounded-2xl bg-[#FAF7F0] border border-[#E8E0D0] px-4 py-3 text-sm text-[#111111] focus:outline-none focus:border-[#FFC107]"
                 />
               </div>
             </div>
 
             <div>
-              <label className="block text-xs font-bold uppercase tracking-wider text-[#A3A3A3] mb-1.5">
+              <label className="block text-[11px] font-bold uppercase text-[#5E5A52] mb-1">
                 Full Address *
               </label>
               <input
@@ -259,64 +395,150 @@ export default function OnboardHotelPage() {
                 required
                 value={address}
                 onChange={(e) => setAddress(e.target.value)}
-                placeholder="Main Road, Hanamkonda, Warangal, Telangana 506001"
-                className="w-full rounded-2xl bg-[#0A0A0A] border border-[#262626] px-4 py-3 text-sm text-white focus:outline-none focus:border-[#FFC107]"
+                placeholder="Hunter Road, Hanamkonda, Warangal, Telangana 506001"
+                className="w-full rounded-2xl bg-[#FAF7F0] border border-[#E8E0D0] px-4 py-3 text-sm text-[#111111] focus:outline-none focus:border-[#FFC107]"
               />
             </div>
 
-            <div>
-              <label className="block text-xs font-bold uppercase tracking-wider text-[#A3A3A3] mb-1.5">
-                AI Negotiation Strictness
-              </label>
-              <div className="grid grid-cols-3 gap-2.5">
-                {(["firm", "balanced", "flexible"] as const).map((mode) => (
-                  <button
-                    key={mode}
-                    type="button"
-                    onClick={() => setStrictness(mode)}
-                    className={`rounded-2xl py-2.5 px-3 text-xs font-bold uppercase transition border ${
-                      strictness === mode
-                        ? "bg-[#FFC107] text-[#0A0A0A] border-[#FFC107]"
-                        : "bg-[#0A0A0A] text-[#A3A3A3] border-[#262626] hover:border-[#FFC107]/50"
-                    }`}
-                  >
-                    {mode}
-                  </button>
-                ))}
+            {/* Google Rating + Hide Toggle */}
+            <div className="rounded-2xl bg-[#FAF7F0] border border-[#E8E0D0] p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+              <div className="flex items-center gap-3">
+                <Star className="w-5 h-5 fill-[#FFC107] text-[#FFC107] shrink-0" />
+                <div>
+                  <p className="text-xs font-extrabold text-[#111111]">
+                    Google Rating Display
+                  </p>
+                  <p className="text-[11px] text-[#5E5A52]">
+                    Toggle off if you prefer not to show Google ratings to guests.
+                  </p>
+                </div>
+              </div>
+              <div className="flex items-center gap-3">
+                <input
+                  type="number"
+                  step="0.1"
+                  min="1"
+                  max="5"
+                  value={googleRating}
+                  onChange={(e) => setGoogleRating(e.target.value)}
+                  placeholder="4.6"
+                  className="w-20 rounded-xl bg-white border border-[#E8E0D0] px-3 py-2 text-xs font-bold text-[#111111]"
+                />
+                <button
+                  type="button"
+                  onClick={() => setShowGoogleRating((v) => !v)}
+                  className={`rounded-full px-3.5 py-2 text-xs font-extrabold transition ${
+                    showGoogleRating
+                      ? "bg-[#111111] text-white"
+                      : "bg-white border border-[#E8E0D0] text-[#5E5A52]"
+                  }`}
+                >
+                  {showGoogleRating ? "Showing Rating" : "Rating Hidden"}
+                </button>
               </div>
             </div>
-          </section>
 
-          {/* Step 2: Room Types & Physical Rooms */}
-          <section className="space-y-4">
-            <div className="flex items-center justify-between">
-              <h2 className="text-base font-extrabold text-[#FFC107]">
-                2. Room Categories, 3-Tier Pricing & Room Numbers
-              </h2>
+            <div className="flex justify-end">
               <button
                 type="button"
-                onClick={addRoomType}
-                className="inline-flex items-center gap-1.5 rounded-xl bg-[#141414] border border-[#262626] hover:border-[#FFC107] px-3 py-2 text-xs font-bold text-white transition"
+                disabled={!name || !slug || !city || !address}
+                onClick={() => setStep(2)}
+                className="inline-flex items-center gap-2 rounded-2xl bg-[#111111] text-white font-extrabold px-6 py-3.5 text-sm hover:bg-neutral-800 disabled:opacity-40 transition"
               >
-                <Plus className="w-3.5 h-3.5 text-[#FFC107]" />
-                Add Room Type
+                Next: Rooms & Pricing
+                <ArrowRight className="w-4 h-4 text-[#FFC107]" />
               </button>
+            </div>
+          </section>
+        )}
+
+        {/* STEP 2: Rooms, Numbers & 3/6/12/24hr Pricing */}
+        {step === 2 && (
+          <section className="space-y-4">
+            <div className="rounded-4xl bg-white border border-[#E8E0D0] p-6 space-y-4 shadow-crew-card">
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                <div>
+                  <h2 className="text-xl font-black">Rooms & Stay Durations</h2>
+                  <p className="text-xs text-[#5E5A52]">
+                    Configure 24-hr pricing, optional 3/6/12-hr stays, and
+                    After-8 PM Last-Minute Deals.
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={addRoomType}
+                  className="inline-flex items-center gap-1.5 rounded-full bg-[#FAF7F0] border border-[#E8E0D0] hover:border-[#111111] px-4 py-2 text-xs font-extrabold"
+                >
+                  <Plus className="w-3.5 h-3.5" />
+                  Add Room Type
+                </button>
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <button
+                  type="button"
+                  onClick={() => setHourlyEnabled((v) => !v)}
+                  className={`rounded-2xl p-3.5 border text-left flex items-center justify-between transition ${
+                    hourlyEnabled
+                      ? "bg-[#FFF6D6] border-[#FFC107]"
+                      : "bg-[#FAF7F0] border-[#E8E0D0]"
+                  }`}
+                >
+                  <div className="flex items-center gap-2.5">
+                    <Clock className="w-4 h-4 text-[#D99B00]" />
+                    <div className="text-xs">
+                      <p className="font-extrabold">Hourly Stays (3 / 6 / 12 hr)</p>
+                      <p className="text-[#5E5A52]">
+                        {hourlyEnabled ? "Enabled for guests" : "24-hr stays only"}
+                      </p>
+                    </div>
+                  </div>
+                  <span className="text-[11px] font-black uppercase">
+                    {hourlyEnabled ? "ON" : "OFF"}
+                  </span>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => setDealsEnabled((v) => !v)}
+                  className={`rounded-2xl p-3.5 border text-left flex items-center justify-between transition ${
+                    dealsEnabled
+                      ? "bg-[#FFF6D6] border-[#FFC107]"
+                      : "bg-[#FAF7F0] border-[#E8E0D0]"
+                  }`}
+                >
+                  <div className="flex items-center gap-2.5">
+                    <Flame className="w-4 h-4 text-[#D99B00]" />
+                    <div className="text-xs">
+                      <p className="font-extrabold">After-8 PM Last-Minute Deals</p>
+                      <p className="text-[#5E5A52]">
+                        {dealsEnabled ? "Auto hourly price drop" : "Disabled"}
+                      </p>
+                    </div>
+                  </div>
+                  <span className="text-[11px] font-black uppercase">
+                    {dealsEnabled ? "ON" : "OFF"}
+                  </span>
+                </button>
+              </div>
             </div>
 
             {roomTypes.map((rt, idx) => (
               <div
                 key={idx}
-                className="rounded-3xl bg-[#141414] border border-[#262626] p-6 space-y-4"
+                className="rounded-4xl bg-white border border-[#E8E0D0] p-6 space-y-4 shadow-crew-card"
               >
                 <div className="flex items-center justify-between">
-                  <span className="text-xs font-black uppercase tracking-wider text-[#A3A3A3]">
+                  <span className="text-xs font-black uppercase tracking-wider text-[#9A6B00]">
                     Category #{idx + 1}
                   </span>
                   {roomTypes.length > 1 && (
                     <button
                       type="button"
-                      onClick={() => removeRoomType(idx)}
-                      className="text-xs font-bold text-red-400 hover:text-red-300 inline-flex items-center gap-1"
+                      onClick={() =>
+                        setRoomTypes((p) => p.filter((_, i) => i !== idx))
+                      }
+                      className="text-xs font-bold text-red-600 inline-flex items-center gap-1"
                     >
                       <Trash2 className="w-3.5 h-3.5" />
                       Remove
@@ -324,101 +546,15 @@ export default function OnboardHotelPage() {
                   )}
                 </div>
 
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                  <div>
-                    <label className="block text-[11px] font-bold uppercase text-[#A3A3A3] mb-1">
-                      Room Category Name *
-                    </label>
-                    <input
-                      type="text"
-                      required
-                      value={rt.name}
-                      onChange={(e) => updateRoomType(idx, "name", e.target.value)}
-                      className="w-full rounded-2xl bg-[#0A0A0A] border border-[#262626] px-4 py-3 text-sm text-white focus:outline-none focus:border-[#FFC107]"
-                    />
-                  </div>
-                  <div>
-                    <label className="block text-[11px] font-bold uppercase text-[#A3A3A3] mb-1">
-                      Floor Label
-                    </label>
-                    <input
-                      type="text"
-                      value={rt.floor_label}
-                      onChange={(e) =>
-                        updateRoomType(idx, "floor_label", e.target.value)
-                      }
-                      className="w-full rounded-2xl bg-[#0A0A0A] border border-[#262626] px-4 py-3 text-sm text-white focus:outline-none focus:border-[#FFC107]"
-                    />
-                  </div>
-                </div>
-
-                <div>
-                  <label className="block text-[11px] font-bold uppercase text-[#A3A3A3] mb-1">
-                    Short Description
-                  </label>
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                   <input
                     type="text"
-                    value={rt.description}
-                    onChange={(e) =>
-                      updateRoomType(idx, "description", e.target.value)
-                    }
-                    className="w-full rounded-2xl bg-[#0A0A0A] border border-[#262626] px-4 py-3 text-sm text-white focus:outline-none focus:border-[#FFC107]"
+                    required
+                    value={rt.name}
+                    onChange={(e) => updateRoomType(idx, "name", e.target.value)}
+                    placeholder="Room Category Name"
+                    className="rounded-2xl bg-[#FAF7F0] border border-[#E8E0D0] px-4 py-3 text-sm font-bold text-[#111111]"
                   />
-                </div>
-
-                {/* 3-Tier Pricing */}
-                <div className="grid grid-cols-3 gap-3">
-                  <div>
-                    <label className="block text-[11px] font-bold uppercase text-[#A3A3A3] mb-1">
-                      Rack Rate (₹) *
-                    </label>
-                    <input
-                      type="number"
-                      required
-                      min={1}
-                      value={rt.rack_rate}
-                      onChange={(e) =>
-                        updateRoomType(idx, "rack_rate", e.target.value)
-                      }
-                      className="w-full rounded-2xl bg-[#0A0A0A] border border-[#262626] px-3.5 py-3 text-sm text-white focus:outline-none focus:border-[#FFC107]"
-                    />
-                  </div>
-                  <div>
-                    <label className="block text-[11px] font-bold uppercase text-[#FFC107] mb-1">
-                      Target Rate (₹) *
-                    </label>
-                    <input
-                      type="number"
-                      required
-                      min={1}
-                      value={rt.target_rate}
-                      onChange={(e) =>
-                        updateRoomType(idx, "target_rate", e.target.value)
-                      }
-                      className="w-full rounded-2xl bg-[#0A0A0A] border border-[#FFC107]/40 px-3.5 py-3 text-sm text-white focus:outline-none focus:border-[#FFC107]"
-                    />
-                  </div>
-                  <div>
-                    <label className="block text-[11px] font-bold uppercase text-red-400 mb-1">
-                      Floor Rate (₹) *
-                    </label>
-                    <input
-                      type="number"
-                      required
-                      min={1}
-                      value={rt.floor_rate}
-                      onChange={(e) =>
-                        updateRoomType(idx, "floor_rate", e.target.value)
-                      }
-                      className="w-full rounded-2xl bg-[#0A0A0A] border border-red-500/40 px-3.5 py-3 text-sm text-white focus:outline-none focus:border-[#FFC107]"
-                    />
-                  </div>
-                </div>
-
-                <div>
-                  <label className="block text-[11px] font-bold uppercase text-[#A3A3A3] mb-1">
-                    Physical Room Numbers (comma-separated) *
-                  </label>
                   <input
                     type="text"
                     required
@@ -426,38 +562,319 @@ export default function OnboardHotelPage() {
                     onChange={(e) =>
                       updateRoomType(idx, "room_numbers_csv", e.target.value)
                     }
-                    placeholder="301, 302, 303, 304"
-                    className="w-full rounded-2xl bg-[#0A0A0A] border border-[#262626] px-4 py-3 text-sm text-white focus:outline-none focus:border-[#FFC107]"
+                    placeholder="Room Numbers: 301, 302, 303"
+                    className="rounded-2xl bg-[#FAF7F0] border border-[#E8E0D0] px-4 py-3 text-sm text-[#111111]"
                   />
                 </div>
+
+                <div className="grid grid-cols-3 gap-3">
+                  <div>
+                    <label className="block text-[10px] font-bold uppercase text-[#5E5A52] mb-1">
+                      24h Rack (₹)
+                    </label>
+                    <input
+                      type="number"
+                      value={rt.rack_rate}
+                      onChange={(e) =>
+                        updateRoomType(idx, "rack_rate", e.target.value)
+                      }
+                      className="w-full rounded-xl bg-[#FAF7F0] border border-[#E8E0D0] px-3 py-2.5 text-sm font-bold"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-[10px] font-bold uppercase text-[#9A6B00] mb-1">
+                      24h Target (₹)
+                    </label>
+                    <input
+                      type="number"
+                      value={rt.target_rate}
+                      onChange={(e) =>
+                        updateRoomType(idx, "target_rate", e.target.value)
+                      }
+                      className="w-full rounded-xl bg-[#FFF6D6] border border-[#FFC107] px-3 py-2.5 text-sm font-black"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-[10px] font-bold uppercase text-red-600 mb-1">
+                      Floor Min (₹)
+                    </label>
+                    <input
+                      type="number"
+                      value={rt.floor_rate}
+                      onChange={(e) =>
+                        updateRoomType(idx, "floor_rate", e.target.value)
+                      }
+                      className="w-full rounded-xl bg-red-50 border border-red-200 px-3 py-2.5 text-sm font-bold"
+                    />
+                  </div>
+                </div>
+
+                {hourlyEnabled && (
+                  <div className="grid grid-cols-3 gap-3 pt-2 border-t border-[#F2ECE0]">
+                    <div>
+                      <label className="block text-[10px] font-bold uppercase text-[#5E5A52] mb-1">
+                        3 Hours (₹)
+                      </label>
+                      <input
+                        type="number"
+                        value={rt.hourly_3hr_rate}
+                        onChange={(e) =>
+                          updateRoomType(idx, "hourly_3hr_rate", e.target.value)
+                        }
+                        className="w-full rounded-xl bg-[#FAF7F0] border border-[#E8E0D0] px-3 py-2 text-sm font-bold"
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-[10px] font-bold uppercase text-[#5E5A52] mb-1">
+                        6 Hours (₹)
+                      </label>
+                      <input
+                        type="number"
+                        value={rt.hourly_6hr_rate}
+                        onChange={(e) =>
+                          updateRoomType(idx, "hourly_6hr_rate", e.target.value)
+                        }
+                        className="w-full rounded-xl bg-[#FAF7F0] border border-[#E8E0D0] px-3 py-2 text-sm font-bold"
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-[10px] font-bold uppercase text-[#5E5A52] mb-1">
+                        12 Hours (₹)
+                      </label>
+                      <input
+                        type="number"
+                        value={rt.hourly_12hr_rate}
+                        onChange={(e) =>
+                          updateRoomType(idx, "hourly_12hr_rate", e.target.value)
+                        }
+                        className="w-full rounded-xl bg-[#FAF7F0] border border-[#E8E0D0] px-3 py-2 text-sm font-bold"
+                      />
+                    </div>
+                  </div>
+                )}
               </div>
             ))}
-          </section>
 
-          {error && (
-            <div className="rounded-2xl bg-red-500/10 border border-red-500/30 px-4 py-3 text-xs text-red-400 font-semibold">
-              {error}
+            <div className="flex justify-between">
+              <button
+                type="button"
+                onClick={() => setStep(1)}
+                className="rounded-2xl bg-white border border-[#E8E0D0] px-5 py-3 text-xs font-extrabold"
+              >
+                Back
+              </button>
+              <button
+                type="button"
+                onClick={() => setStep(3)}
+                className="inline-flex items-center gap-2 rounded-2xl bg-[#111111] text-white font-extrabold px-6 py-3.5 text-sm"
+              >
+                Next: Bank Account
+                <ArrowRight className="w-4 h-4 text-[#FFC107]" />
+              </button>
             </div>
-          )}
+          </section>
+        )}
 
-          <button
-            type="submit"
-            disabled={submitting}
-            className="w-full inline-flex items-center justify-center gap-2 rounded-2xl bg-[#FFC107] text-[#0A0A0A] font-black py-4 px-6 text-base hover:bg-[#FFB300] disabled:opacity-60 transition shadow-ezo-glow"
-          >
-            {submitting ? (
-              <>
-                <Loader2 className="w-5 h-5 animate-spin" />
-                Provisioning Hotel & Rooms...
-              </>
-            ) : (
-              <>
-                Launch Hotel Command Center
-                <ArrowRight className="w-5 h-5" />
-              </>
+        {/* STEP 3: Bank Account for Direct Payouts */}
+        {step === 3 && (
+          <section className="rounded-4xl bg-white border border-[#E8E0D0] p-6 sm:p-8 space-y-5 shadow-crew-card">
+            <div className="flex items-center gap-3">
+              <span className="w-10 h-10 rounded-2xl bg-[#FFF6D6] flex items-center justify-center">
+                <Landmark className="w-5 h-5 text-[#D99B00]" />
+              </span>
+              <div>
+                <h2 className="text-xl font-black">Bank Account for Payouts</h2>
+                <p className="text-xs text-[#5E5A52]">
+                  Direct UPI & card bookings settle straight to your hotel bank
+                  account with 0% OTA commission.
+                </p>
+              </div>
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+              <div>
+                <label className="block text-[11px] font-bold uppercase text-[#5E5A52] mb-1">
+                  Account Holder / Business Name
+                </label>
+                <input
+                  type="text"
+                  value={holderName}
+                  onChange={(e) => setHolderName(e.target.value)}
+                  placeholder="Hotel Blu Hospitality Pvt Ltd"
+                  className="w-full rounded-2xl bg-[#FAF7F0] border border-[#E8E0D0] px-4 py-3 text-sm"
+                />
+              </div>
+              <div>
+                <label className="block text-[11px] font-bold uppercase text-[#5E5A52] mb-1">
+                  Bank Name
+                </label>
+                <input
+                  type="text"
+                  value={bankName}
+                  onChange={(e) => setBankName(e.target.value)}
+                  placeholder="HDFC Bank"
+                  className="w-full rounded-2xl bg-[#FAF7F0] border border-[#E8E0D0] px-4 py-3 text-sm"
+                />
+              </div>
+              <div>
+                <label className="block text-[11px] font-bold uppercase text-[#5E5A52] mb-1">
+                  Account Number
+                </label>
+                <input
+                  type="text"
+                  value={accountNumber}
+                  onChange={(e) => setAccountNumber(e.target.value)}
+                  placeholder="50200012345678"
+                  className="w-full rounded-2xl bg-[#FAF7F0] border border-[#E8E0D0] px-4 py-3 text-sm"
+                />
+              </div>
+              <div>
+                <label className="block text-[11px] font-bold uppercase text-[#5E5A52] mb-1">
+                  IFSC Code
+                </label>
+                <input
+                  type="text"
+                  value={ifscCode}
+                  onChange={(e) => setIfscCode(e.target.value.toUpperCase())}
+                  placeholder="HDFC0001234"
+                  className="w-full rounded-2xl bg-[#FAF7F0] border border-[#E8E0D0] px-4 py-3 text-sm uppercase"
+                />
+              </div>
+            </div>
+
+            <div>
+              <label className="block text-[11px] font-bold uppercase text-[#5E5A52] mb-1">
+                Business UPI ID (Optional)
+              </label>
+              <input
+                type="text"
+                value={upiId}
+                onChange={(e) => setUpiId(e.target.value)}
+                placeholder="hotelblu@hdfcbank"
+                className="w-full rounded-2xl bg-[#FAF7F0] border border-[#E8E0D0] px-4 py-3 text-sm"
+              />
+            </div>
+
+            <div className="flex justify-between pt-2">
+              <button
+                type="button"
+                onClick={() => setStep(2)}
+                className="rounded-2xl bg-[#FAF7F0] border border-[#E8E0D0] px-5 py-3 text-xs font-extrabold"
+              >
+                Back
+              </button>
+              <button
+                type="button"
+                onClick={() => setStep(4)}
+                className="inline-flex items-center gap-2 rounded-2xl bg-[#111111] text-white font-extrabold px-6 py-3.5 text-sm"
+              >
+                Next: Choose Plan
+                <ArrowRight className="w-4 h-4 text-[#FFC107]" />
+              </button>
+            </div>
+          </section>
+        )}
+
+        {/* STEP 4: Subscription Plan Selection */}
+        {step === 4 && (
+          <section className="space-y-5">
+            <div className="space-y-1">
+              <h2 className="text-2xl font-black tracking-tight">
+                Select Your EZO Plan
+              </h2>
+              <p className="text-xs text-[#5E5A52]">
+                Start with the 15-day all-access EZO Pilot or pick a monthly plan.
+              </p>
+            </div>
+
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+              {EZO_PLANS.map((plan) => {
+                const active = selectedPlan === plan.id;
+                return (
+                  <button
+                    key={plan.id}
+                    type="button"
+                    onClick={() => setSelectedPlan(plan.id)}
+                    className={`rounded-3xl p-5 text-left border-2 transition flex flex-col justify-between space-y-4 ${
+                      active
+                        ? "bg-white border-[#FFC107] shadow-ezo-glow"
+                        : "bg-white border-[#E8E0D0] hover:border-[#111111]"
+                    }`}
+                  >
+                    <div className="space-y-2">
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="text-lg font-black text-[#111111]">
+                          {plan.name}
+                        </span>
+                        {plan.badge && (
+                          <span className="text-[10px] font-black uppercase px-2.5 py-1 rounded-full bg-[#FFF6D6] text-[#8A5F00]">
+                            {plan.badge}
+                          </span>
+                        )}
+                      </div>
+                      <p className="text-xs text-[#5E5A52]">{plan.tagline}</p>
+                      <div className="flex items-baseline gap-1.5 pt-1">
+                        <span className="text-3xl font-black text-[#111111]">
+                          {formatINR(plan.price)}
+                        </span>
+                        <span className="text-xs font-bold text-[#8A8478]">
+                          {plan.billingLabel}
+                        </span>
+                      </div>
+                    </div>
+
+                    <ul className="space-y-1.5 pt-3 border-t border-[#F2ECE0]">
+                      {plan.benefits.map((b) => (
+                        <li
+                          key={b}
+                          className="text-xs text-[#111111] flex items-start gap-2"
+                        >
+                          <CheckCircle2 className="w-3.5 h-3.5 text-[#D99B00] shrink-0 mt-0.5" />
+                          <span>{b}</span>
+                        </li>
+                      ))}
+                    </ul>
+                  </button>
+                );
+              })}
+            </div>
+
+            {error && (
+              <div className="rounded-2xl bg-red-50 border border-red-200 px-4 py-3 text-xs text-red-700 font-semibold">
+                {error}
+              </div>
             )}
-          </button>
-        </form>
+
+            <div className="flex items-center justify-between gap-3 pt-2">
+              <button
+                type="button"
+                onClick={() => setStep(3)}
+                className="rounded-2xl bg-white border border-[#E8E0D0] px-5 py-3.5 text-xs font-extrabold"
+              >
+                Back
+              </button>
+              <button
+                type="button"
+                disabled={submitting}
+                onClick={handleSubmit}
+                className="flex-1 inline-flex items-center justify-center gap-2 rounded-2xl bg-[#FFC107] hover:bg-[#F5B400] text-[#111111] font-black py-4 px-6 text-sm shadow-ezo-glow disabled:opacity-60 transition"
+              >
+                {submitting ? (
+                  <>
+                    <Loader2 className="w-4 h-4 animate-spin" />
+                    Activating {activePlan.name}...
+                  </>
+                ) : (
+                  <>
+                    Activate {activePlan.name} ({formatINR(activePlan.price)}) &
+                    Launch
+                    <ArrowRight className="w-4 h-4" />
+                  </>
+                )}
+              </button>
+            </div>
+          </section>
+        )}
       </main>
     </div>
   );
